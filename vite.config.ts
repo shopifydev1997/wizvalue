@@ -18,7 +18,8 @@ function resolveBasePath(command: 'serve' | 'build'): string {
 
   if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY) {
     const repo = process.env.GITHUB_REPOSITORY.split('/')[1] || '';
-    if (repo && !repo.endsWith('.github.io') && !fs.existsSync(path.resolve('public/CNAME'))) {
+    const hasCname = fs.existsSync(path.resolve('public/CNAME')) || fs.existsSync(path.resolve('CNAME'));
+    if (repo && !repo.endsWith('.github.io') && !hasCname) {
       return `/${repo}/`;
     }
     return '/';
@@ -120,6 +121,12 @@ function githubPagesSpaFallbackPlugin(resolvedBase: string): Plugin {
 
       if (!fs.existsSync(noJekyllPath)) {
         fs.writeFileSync(noJekyllPath, '');
+      }
+
+      const rootCnamePath = path.resolve('CNAME');
+      const distCnamePath = path.join(outDir, 'CNAME');
+      if (fs.existsSync(rootCnamePath) && !fs.existsSync(distCnamePath)) {
+        fs.copyFileSync(rootCnamePath, distCnamePath);
       }
 
       const indexHtml = fs.readFileSync(indexPath, 'utf-8');

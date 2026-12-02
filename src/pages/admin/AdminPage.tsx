@@ -74,6 +74,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSEO } from '../../hooks/useSEO';
 import { Link } from 'react-router-dom';
 import { PublicAssetPickerModal } from '../../components/admin/PublicAssetPickerModal';
+import firebaseConfig from '../../../firebase-applet-config.json';
 
 type AdminTab =
   | 'dashboard'
@@ -94,7 +95,16 @@ export const AdminPage: React.FC = () => {
     noIndex: true
   });
 
-  const { currentUser, isAdmin, loading: authLoading, loginWithGoogle, logout } = useAuth();
+  const {
+    currentUser,
+    isAdmin,
+    loading: authLoading,
+    isSigningIn,
+    authError,
+    authErrorCode,
+    loginWithGoogle,
+    logout
+  } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
 
   // Datasets
@@ -430,8 +440,34 @@ export const AdminPage: React.FC = () => {
           </span>
           <h1 className="text-xl font-bold text-gray-900 mb-2">WiZ Administrator Sign-In</h1>
           <p className="text-xs text-gray-500 mb-6 leading-relaxed">
-            Please sign in with your authorized Google Account (<strong>big99webdeveloper@gmail.com</strong>) to manage WiZ products, orders, coupons, and store settings.
+            Please sign in with your authorized Administrator Google Account to manage WiZ products, orders, coupons, and store settings.
           </p>
+
+          {authError && (
+            <div className="mb-4 text-left text-xs text-red-700 bg-red-50 border border-red-200 p-3.5 space-y-2">
+              <p className="font-semibold text-red-800">Sign-In Failed</p>
+              <p className="leading-relaxed">{authError}</p>
+              {authErrorCode === 'auth/unauthorized-domain' && (
+                <div className="pt-1 space-y-2 border-t border-red-200/80">
+                  <p className="text-[11px] text-red-700">
+                    Domain to authorize:{' '}
+                    <code className="bg-white px-1.5 py-0.5 border border-red-200 font-mono font-semibold text-gray-900">
+                      {typeof window !== 'undefined' ? window.location.hostname : 'www.wizvalue.com'}
+                    </code>
+                  </p>
+                  <a
+                    href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#7a49a6] hover:text-black underline"
+                  >
+                    Open Firebase Authorized Domains Settings
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
 
           {currentUser ? (
             <div className="space-y-3">
@@ -448,9 +484,13 @@ export const AdminPage: React.FC = () => {
           ) : (
             <button
               onClick={() => loginWithGoogle()}
-              className="w-full bg-[#7a49a6] hover:bg-[#5f3786] text-white py-3 px-4 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
+              disabled={isSigningIn}
+              className="w-full bg-[#7a49a6] hover:bg-[#5f3786] disabled:opacity-60 disabled:cursor-not-allowed text-white py-3 px-4 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2"
             >
-              Sign in with Google
+              {isSigningIn && (
+                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              )}
+              <span>{isSigningIn ? 'Signing in...' : 'Sign in with Google'}</span>
             </button>
           )}
 
