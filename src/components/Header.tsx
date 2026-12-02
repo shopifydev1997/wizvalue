@@ -328,26 +328,26 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b border-gray-200">
-      {/* 1. Announcement Bar */}
-      <div className="bg-[#7a49a6] text-white text-[11px] sm:text-xs font-medium py-1.5 sm:py-2 w-full px-3 sm:px-6 md:px-8 lg:px-[100px] xl:px-[100px] flex items-center justify-between">
+      {/* 1. Announcement Bar - Reduced height by an additional 10% across Mobile (25px -> 22px) and Tablet/Laptop/Desktop (32px -> 29px) */}
+      <div className="bg-[#7a49a6] text-white text-[10px] sm:text-xs font-medium h-[22px] sm:h-[29px] w-full px-3 sm:px-6 md:px-8 lg:px-[100px] xl:px-[100px] flex items-center justify-between">
         <button
           onClick={() => setAnnouncementIndex((prev) => (prev === 0 ? announcements.length - 1 : prev - 1))}
-          className="text-purple-200 hover:text-white transition-colors p-0.5 sm:p-1"
+          className="text-purple-200 hover:text-white transition-colors p-0.5 flex items-center justify-center"
           aria-label="Previous announcement"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
+          <ChevronLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </button>
 
-        <div className="text-center truncate px-2 tracking-wide font-normal">
+        <div className="text-center truncate px-2 tracking-wide font-normal leading-none">
           {announcements[announcementIndex]}
         </div>
 
         <button
           onClick={() => setAnnouncementIndex((prev) => (prev === announcements.length - 1 ? 0 : prev + 1))}
-          className="text-purple-200 hover:text-white transition-colors p-0.5 sm:p-1"
+          className="text-purple-200 hover:text-white transition-colors p-0.5 flex items-center justify-center"
           aria-label="Next announcement"
         >
-          <ChevronRight className="w-3.5 h-3.5" />
+          <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
         </button>
       </div>
 
@@ -726,9 +726,9 @@ export const Header: React.FC = () => {
                         <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-[#7a49a6]" />
                       </Link>
                       <ul className="mt-1.5 pl-2 space-y-1 text-[11px] text-gray-600 border-l border-gray-200">
-                        <li><Link to="/category/hand-sanitizer?size=2ml%20Pouch%20pack%20of%20500" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block leading-tight">• 2ml Pouch pack of 500</Link></li>
-                        <li><Link to="/category/hand-sanitizer?size=500%20ml%20Bottle" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 500ml bottle</Link></li>
-                        <li><Link to="/category/hand-sanitizer?size=5%20Litre%20Can" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 5 Liter Can</Link></li>
+                        <li><Link to="/category/hand-sanitizer?size=500ml%20Bottle" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 500ml Bottle</Link></li>
+                        <li><Link to="/category/hand-sanitizer?size=2ml%20Pouch" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block leading-tight">• 2ml Pouch</Link></li>
+                        <li><Link to="/category/hand-sanitizer?size=5%20Litre%20Can" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 5 Litre Can</Link></li>
                       </ul>
                     </div>
                   </div>
@@ -737,7 +737,7 @@ export const Header: React.FC = () => {
                   <div className={colClass}>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-[#7a49a6] mb-3 pb-1 border-b border-gray-100 flex items-center justify-between">
                       <span>Wet Wipes</span>
-                      <span className="text-[10px] text-gray-400 font-normal">Aloe &amp; Chamomile</span>
+                      <span className="text-[10px] text-gray-400 font-normal">Lemon &amp; Mint, Aloe, Lavender</span>
                     </h4>
 
                     <Link
@@ -750,10 +750,8 @@ export const Header: React.FC = () => {
                     </Link>
 
                     <ul className="pl-2 space-y-2 text-xs text-gray-700 border-l border-gray-200">
-                      <li><Link to="/category/wet-wipes?size=80%20Pulls%20Pack" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• Single Pack Wet Wipes</Link></li>
-                      <li><Link to="/category/wet-wipes?size=Pack%20of%202" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• Value Pack of 2 (160 Pulls)</Link></li>
-                      <li><Link to="/category/wet-wipes?size=Pack%20of%204" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• Mega Pack of 4 (320 Pulls)</Link></li>
-                      <li><Link to="/category/wet-wipes?size=80%20Pulls%20Pack" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block font-medium">• 80 Pulls Value Pack (Family Size)</Link></li>
+                      <li><Link to="/category/wet-wipes?size=25%20Pulls" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block font-medium">• 25 Pulls Pack</Link></li>
+                      <li><Link to="/category/wet-wipes?size=Single%20Wipe" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• Single Wipe Sachet</Link></li>
                     </ul>
                   </div>
 
@@ -774,9 +772,7 @@ export const Header: React.FC = () => {
                     </Link>
 
                     <ul className="pl-2 space-y-2 text-xs text-gray-700 border-l border-gray-200">
-                      <li><Link to="/category/bodywash?size=250%20ml%20Bottle" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 250ml Bottle</Link></li>
-                      <li><Link to="/category/bodywash?size=500%20ml%20Bottle" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 500ml Bottle (Pump Dispenser)</Link></li>
-                      <li><Link to="/category/bodywash?size=5%20Litre%20Can" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 5 Liter Can (Hotel &amp; Bulk Institutional)</Link></li>
+                      <li><Link to="/category/bodywash?size=5%20Litre%20Can" onClick={() => setActiveMegaMenu(null)} className="hover:text-[#7a49a6] block">• 5 Litre Can (Hotel &amp; Bulk Institutional)</Link></li>
                     </ul>
                   </div>
                 </div>
@@ -885,7 +881,7 @@ export const Header: React.FC = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-700">
                       <Link
-                        to="/category/paper-products?size=Pack%20of%204%20Boxes"
+                        to="/category/paper-products?size=Pack%20of%204"
                         onClick={() => setActiveMegaMenu(null)}
                         className="p-3 bg-gray-50 border border-gray-200 hover:border-[#7a49a6] hover:bg-purple-50/50 transition-all block group"
                       >
@@ -893,19 +889,19 @@ export const Header: React.FC = () => {
                           <span>Facial Tissue Box (Pack of 4)</span>
                           <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-[#7a49a6]" />
                         </div>
-                        <div className="text-[11px] text-gray-500 mt-0.5">Ultra-soft 2-ply 100 pulls / 200 pulls pop-up box</div>
+                        <div className="text-[11px] text-gray-500 mt-0.5">Ultra-soft 2-ply 60 / 100 / 200 / 300 pulls pop-up box</div>
                       </Link>
 
                       <Link
-                        to="/category/paper-products?size=Pack%20of%208%20Boxes"
+                        to="/category/paper-products?size=200%20Pulls"
                         onClick={() => setActiveMegaMenu(null)}
                         className="p-3 bg-gray-50 border border-gray-200 hover:border-[#7a49a6] hover:bg-purple-50/50 transition-all block group"
                       >
                         <div className="font-bold text-gray-900 group-hover:text-[#7a49a6] flex items-center justify-between">
-                          <span>Facial Tissue Mega Pack of 8</span>
+                          <span>200 &amp; 300 Pulls Facial Tissues</span>
                           <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-[#7a49a6]" />
                         </div>
-                        <div className="text-[11px] text-gray-500 mt-0.5">800 ultra-soft virgin pulp facial sheets for home &amp; office</div>
+                        <div className="text-[11px] text-gray-500 mt-0.5">Available in 60 Pulls, 100 Pulls, 200 Pulls &amp; 300 Pulls</div>
                       </Link>
 
                       <Link
@@ -1438,25 +1434,22 @@ export const Header: React.FC = () => {
                 <div>
                   <Link to="/category/hand-sanitizer" onClick={() => setMobileMenuOpen(false)} className="font-semibold text-gray-800 block">Hand Sanitizer</Link>
                   <div className="pl-2 mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-                    <Link to="/category/hand-sanitizer?size=2ml%20Pouch%20pack%20of%20500" onClick={() => setMobileMenuOpen(false)}>• 2ml Pouch pack of 500</Link>
-                    <Link to="/category/hand-sanitizer?size=500%20ml%20Bottle" onClick={() => setMobileMenuOpen(false)}>• 500ml bottle</Link>
-                    <Link to="/category/hand-sanitizer?size=5%20Litre%20Can" onClick={() => setMobileMenuOpen(false)}>• 5 Liter Can</Link>
+                    <Link to="/category/hand-sanitizer?size=500ml%20Bottle" onClick={() => setMobileMenuOpen(false)}>• 500ml Bottle</Link>
+                    <Link to="/category/hand-sanitizer?size=2ml%20Pouch" onClick={() => setMobileMenuOpen(false)}>• 2ml Pouch</Link>
+                    <Link to="/category/hand-sanitizer?size=5%20Litre%20Can" onClick={() => setMobileMenuOpen(false)}>• 5 Litre Can</Link>
                   </div>
                 </div>
                 <div>
                   <Link to="/category/wet-wipes" onClick={() => setMobileMenuOpen(false)} className="font-semibold text-gray-800 block">Wet Wipes</Link>
                   <div className="pl-2 mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-                    <Link to="/category/wet-wipes?size=80%20Pulls%20Pack" onClick={() => setMobileMenuOpen(false)}>• 80 Pulls Pack</Link>
-                    <Link to="/category/wet-wipes?size=Pack%20of%202" onClick={() => setMobileMenuOpen(false)}>• Pack of 2</Link>
-                    <Link to="/category/wet-wipes?size=Pack%20of%204" onClick={() => setMobileMenuOpen(false)}>• Pack of 4</Link>
+                    <Link to="/category/wet-wipes?size=25%20Pulls" onClick={() => setMobileMenuOpen(false)}>• 25 Pulls</Link>
+                    <Link to="/category/wet-wipes?size=Single%20Wipe" onClick={() => setMobileMenuOpen(false)}>• Single Wipe</Link>
                   </div>
                 </div>
                 <div>
                   <Link to="/category/bodywash" onClick={() => setMobileMenuOpen(false)} className="font-semibold text-gray-800 block">Bodywash</Link>
                   <div className="pl-2 mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-                    <Link to="/category/bodywash?size=250%20ml%20Bottle" onClick={() => setMobileMenuOpen(false)}>• 250ml Bottle</Link>
-                    <Link to="/category/bodywash?size=500%20ml%20Bottle" onClick={() => setMobileMenuOpen(false)}>• 500ml Bottle</Link>
-                    <Link to="/category/bodywash?size=5%20Litre%20Can" onClick={() => setMobileMenuOpen(false)}>• 5 Liter Can</Link>
+                    <Link to="/category/bodywash?size=5%20Litre%20Can" onClick={() => setMobileMenuOpen(false)}>• 5 Litre Can</Link>
                   </div>
                 </div>
               </div>

@@ -217,10 +217,19 @@ export const HomePage: React.FC = () => {
   useEffect(() => {
     const refreshRecent = () => {
       const stored = getRecentlyViewed();
-      if (stored && stored.length > 0) {
-        setRecentlyViewedProducts(stored);
-      } else if (products && products.length > 0) {
-        setRecentlyViewedProducts(products.slice(0, 4));
+      if (products && products.length > 0) {
+        const publishedById = new Map(products.map((p) => [p.id, p]));
+        const publishedBySlug = new Map(products.map((p) => [p.slug, p]));
+        const validStored = stored
+          .map((item) => publishedById.get(item.id) || publishedBySlug.get(item.slug))
+          .filter((item): item is Product => Boolean(item));
+        if (validStored.length > 0) {
+          setRecentlyViewedProducts(validStored);
+        } else {
+          setRecentlyViewedProducts(products.slice(0, 4));
+        }
+      } else if (stored && stored.length > 0) {
+        setRecentlyViewedProducts(stored.filter((p) => p.published === true));
       }
     };
 
@@ -254,7 +263,7 @@ export const HomePage: React.FC = () => {
       title: 'Wet Wipes',
       subtitle: 'Lorem ipsum is standard placeholder text used in design, publishing',
       defaultBg: '/assets/aistudio/WiZ-H-Banner01.jpg',
-      defaultThumb: '/assets/banner-wet-wipes-thumb.jpg',
+      defaultThumb: '/assets/products/Orange Aloe Vera Wipes Product Shot.png',
       buttonText: 'EXPLORE PRODUCTS',
       buttonLink: '/category/wet-wipes',
       nextLabel: 'Pure Skin Science'
@@ -264,7 +273,7 @@ export const HomePage: React.FC = () => {
       title: 'Pure Skin Science',
       subtitle: 'Carefully crafted ingredients that nourish deeply and support healthy skin balance.',
       defaultBg: '/assets/aistudio/WiZ-H-Banner03.jpg',
-      defaultThumb: '/assets/products/Fresh Lemon Dishwashing Refill Pouch.png',
+      defaultThumb: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png',
       buttonText: 'EXPLORE PRODUCTS',
       buttonLink: '/category/personal-care',
       nextLabel: 'Our Most Loved Essentials'
@@ -281,29 +290,48 @@ export const HomePage: React.FC = () => {
     }
   ];
 
-  const BANNERS_CUSTOM_STORAGE_KEY = 'wiz_sliding_banners_custom_v8';
+  const BANNERS_CUSTOM_STORAGE_KEY = 'wiz_sliding_banners_custom_v9';
 
   // State mapping each banner to its custom/deleted background and thumbnail
   const [bannerCustomMap, setBannerCustomMap] = useState<
     Record<string, { bgImage: string | null; thumbImage: string | null }>
   >(() => {
     try {
-      const saved = localStorage.getItem(BANNERS_CUSTOM_STORAGE_KEY) || localStorage.getItem('wiz_sliding_banners_custom_v7');
+      const saved =
+        localStorage.getItem(BANNERS_CUSTOM_STORAGE_KEY) ||
+        localStorage.getItem('wiz_sliding_banners_custom_v8') ||
+        localStorage.getItem('wiz_sliding_banners_custom_v7');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (typeof parsed === 'object' && parsed !== null) {
           if (parsed['banner-wet-wipes']) {
-            if (parsed['banner-wet-wipes'].bgImage === '/assets/aistudio/Header_d4e78f99.jpg') parsed['banner-wet-wipes'].bgImage = '/assets/aistudio/WiZ-H-Banner01.jpg';
-            if (parsed['banner-wet-wipes'].thumbImage === '/assets/aistudio/WiZ-H-Banner03.jpg' || parsed['banner-wet-wipes'].thumbImage === '') {
-              parsed['banner-wet-wipes'].thumbImage = '/assets/banner-wet-wipes-thumb.jpg';
+            if (parsed['banner-wet-wipes'].bgImage === '/assets/aistudio/Header_d4e78f99.jpg') {
+              parsed['banner-wet-wipes'].bgImage = '/assets/aistudio/WiZ-H-Banner01.jpg';
+            }
+            if (
+              parsed['banner-wet-wipes'].thumbImage === '/assets/aistudio/WiZ-H-Banner03.jpg' ||
+              parsed['banner-wet-wipes'].thumbImage === '/assets/banner-wet-wipes-thumb.jpg' ||
+              parsed['banner-wet-wipes'].thumbImage === ''
+            ) {
+              parsed['banner-wet-wipes'].thumbImage = '/assets/products/Orange Aloe Vera Wipes Product Shot.png';
             }
           }
           if (parsed['banner-pure-skin-science']) {
-            if (parsed['banner-pure-skin-science'].bgImage === '/assets/aistudio/WiZ-Website-01_96ef7286.jpg') parsed['banner-pure-skin-science'].bgImage = '/assets/aistudio/WiZ-H-Banner03.jpg';
-            if (parsed['banner-pure-skin-science'].thumbImage === '/assets/products/shoppable-secondary-jar.jpg') parsed['banner-pure-skin-science'].thumbImage = '/assets/products/Fresh Lemon Dishwashing Refill Pouch.png';
+            if (parsed['banner-pure-skin-science'].bgImage === '/assets/aistudio/WiZ-Website-01_96ef7286.jpg') {
+              parsed['banner-pure-skin-science'].bgImage = '/assets/aistudio/WiZ-H-Banner03.jpg';
+            }
+            if (
+              parsed['banner-pure-skin-science'].thumbImage === '/assets/products/shoppable-secondary-jar.jpg' ||
+              parsed['banner-pure-skin-science'].thumbImage === '/assets/products/Fresh Lemon Dishwashing Refill Pouch.png' ||
+              parsed['banner-pure-skin-science'].thumbImage === ''
+            ) {
+              parsed['banner-pure-skin-science'].thumbImage = '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png';
+            }
           }
           if (parsed['banner-most-loved']) {
-            if (parsed['banner-most-loved'].bgImage === '/assets/aistudio/hero-banner-02_5e61a67d.jpg') parsed['banner-most-loved'].bgImage = '/assets/aistudio/WiZ-H-Banner02.jpg';
+            if (parsed['banner-most-loved'].bgImage === '/assets/aistudio/hero-banner-02_5e61a67d.jpg') {
+              parsed['banner-most-loved'].bgImage = '/assets/aistudio/WiZ-H-Banner02.jpg';
+            }
           }
           return parsed;
         }
@@ -314,11 +342,11 @@ export const HomePage: React.FC = () => {
     return {
       'banner-wet-wipes': {
         bgImage: '/assets/aistudio/WiZ-H-Banner01.jpg',
-        thumbImage: '/assets/banner-wet-wipes-thumb.jpg'
+        thumbImage: '/assets/products/Orange Aloe Vera Wipes Product Shot.png'
       },
       'banner-pure-skin-science': {
         bgImage: '/assets/aistudio/WiZ-H-Banner03.jpg',
-        thumbImage: '/assets/products/Fresh Lemon Dishwashing Refill Pouch.png'
+        thumbImage: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png'
       },
       'banner-most-loved': {
         bgImage: '/assets/aistudio/WiZ-H-Banner02.jpg',
@@ -358,8 +386,13 @@ export const HomePage: React.FC = () => {
   const PRESET_BANNER_THUMBS = [
     {
       id: 'reference-thumb',
-      name: 'Eucalyptus Mint Wet Wipes Pack (Attached Design)',
-      url: '/assets/banner-wet-wipes-thumb.jpg'
+      name: 'Orange Aloe Vera Wipes Product Shot',
+      url: '/assets/products/Orange Aloe Vera Wipes Product Shot.png'
+    },
+    {
+      id: 'dropper-thumb',
+      name: 'Wiz Cleen Lemon Dish Wash Pouch',
+      url: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png'
     },
     {
       id: 'handwash-thumb',
@@ -370,11 +403,6 @@ export const HomePage: React.FC = () => {
       id: 'liquid-matic-thumb',
       name: 'Liquid Matic Detergent',
       url: '/assets/products/wiz-liquid-matic-card.jpg'
-    },
-    {
-      id: 'dropper-thumb',
-      name: 'Pure Nourishing Essence Jar',
-      url: '/assets/products/Fresh Lemon Dishwashing Refill Pouch.png'
     }
   ];
 
@@ -400,7 +428,7 @@ export const HomePage: React.FC = () => {
   const nextBanner = activeBanners[(currentBannerIndex + 1) % activeBanners.length] || activeBanners[0];
 
   const DEFAULT_BANNER_BG = '/assets/aistudio/WiZ-H-Banner01.jpg';
-  const DEFAULT_BANNER_THUMB = '/assets/banner-wet-wipes-thumb.jpg';
+  const DEFAULT_BANNER_THUMB = '/assets/products/Orange Aloe Vera Wipes Product Shot.png';
 
   // Active banner background & thumbnail values
   const activeBannerBg =
@@ -554,129 +582,349 @@ export const HomePage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Essentials items matching reference attached image WiZ-Website_-_Copy__2__ec2da0db.jpg
-  const allEssentialsItems = [
+  // All Essentials & Home Care Highlighted Products: Dynamically resolved from uploaded products in Firestore/Admin
+  const normalizeEssentialMatch = (val: string) =>
+    val
+      .toLowerCase()
+      .replace(/dish\s+wash/g, 'dishwash')
+      .replace(/hand\s+wash/g, 'handwash')
+      .replace(/body\s+wash/g, 'bodywash')
+      .replace(/top\s+load/g, 'topload')
+      .replace(/front\s+load/g, 'frontload')
+      .replace(/(\d+)\s*(litres?|ltrs?|l)\b/g, '$1l')
+      .replace(/(\d+)\s*(ml)\b/g, '$1ml')
+      .replace(/&/g, 'and')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  interface HighlightedProductSpec {
+    id: string;
+    fallbackProductId: string;
+    targetName: string;
+    fallbackSlug: string;
+    fallbackImage: string;
+    fallbackRegularPrice: number;
+    fallbackSellingPrice: number;
+    fallbackGroup: 'Home Care' | 'Personal Care';
+    strictTokens: string[];
+    relaxedTokens: string[];
+    optionalTokens: string[];
+  }
+
+  const ESSENTIAL_PRODUCT_SPECS: HighlightedProductSpec[] = [
     {
-      id: 'wiz-handwash-ref',
-      productId: 'prod-handwash',
-      title: 'Handwash',
-      slug: 'wiz-anti-bacterial-handwash-500ml',
-      image: '/assets/products/wiz-handwash-card.jpg',
-      regularPrice: 125.00,
-      sellingPrice: 99,
-      badge: null,
-      isSoldout: false,
-      category: 'Personal Care'
+      id: 'ess-lemon-handwash',
+      fallbackProductId: 'prod-handwash',
+      targetName: 'Lemon Handwash',
+      fallbackSlug: 'wiz-anti-bacterial-handwash-500ml',
+      fallbackImage: '/assets/products/Lemon-Handwash-01-Photoroom.png',
+      fallbackRegularPrice: 125.0,
+      fallbackSellingPrice: 99,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['lemon', 'handwash'],
+      relaxedTokens: ['lemon', 'handwash'],
+      optionalTokens: ['500ml', 'bottle', 'wiz']
     },
     {
-      id: 'wiz-wet-wipes-ref',
-      productId: 'prod-wet-wipes',
-      title: 'Wet Wipes',
-      slug: 'wiz-wet-wipes-80-pulls',
-      image: '/assets/products/wiz-wet-wipes-card.jpg',
-      regularPrice: 125.00,
-      sellingPrice: 99,
-      badge: '25% OFF',
-      isSoldout: false,
-      category: 'Personal Care'
+      id: 'ess-wet-wipes-cucumber',
+      fallbackProductId: 'prod-wet-wipes',
+      targetName: 'Wet Wipes Cucumber & Aloe Vera - 25 Pulls',
+      fallbackSlug: 'wiz-wet-wipes-80-pulls',
+      fallbackImage: '/assets/products/Wet-Wipes-Cucumber-01-Photoroom.png',
+      fallbackRegularPrice: 125.0,
+      fallbackSellingPrice: 99,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['cucumber', '25'],
+      relaxedTokens: ['wet', 'wipes', 'cucumber'],
+      optionalTokens: ['wet', 'wipes', 'aloe', 'vera', 'pulls']
     },
     {
-      id: 'wiz-facial-tissue-ref',
-      productId: 'prod-facial-tissue',
-      title: 'Facial Tissue (Pack of 4)',
-      slug: 'wiz-facial-tissue-pack-of-4',
-      image: '/assets/products/wiz-facial-tissue-card.jpg',
-      regularPrice: 125.00,
-      sellingPrice: 99,
-      badge: null,
-      isSoldout: false,
-      category: 'Paper Products'
+      id: 'ess-laundry-topload-1l-pack2',
+      fallbackProductId: 'prod-laundry-detergent',
+      targetName: 'Laundry Detergent Top Load 1L - Pack of 2',
+      fallbackSlug: 'wiz-liquid-matic-laundry-detergent-2l',
+      fallbackImage: '/assets/products/Liquid Matic-1L-TopLoad-01-Photoroom.png',
+      fallbackRegularPrice: 299.0,
+      fallbackSellingPrice: 249,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['topload', '1l', '2'],
+      relaxedTokens: ['topload', '1l'],
+      optionalTokens: ['laundry', 'detergent', 'liquid', 'matic', 'pack', 'pouch', 'refill']
     },
     {
-      id: 'wiz-liquid-matic-ref',
-      productId: 'prod-laundry-detergent',
-      title: 'Liquid Matic 2 Litre',
-      slug: 'wiz-liquid-matic-laundry-detergent-2l',
-      image: '/assets/products/wiz-liquid-matic-card.jpg',
-      regularPrice: 125.00,
-      sellingPrice: 99,
-      badge: 'Soldout',
-      isSoldout: true,
-      category: 'Home Care'
+      id: 'ess-dishwash-lemon-1l-pack2',
+      fallbackProductId: 'prod-dishwash',
+      targetName: 'Dish Wash Lemon 1L Refill - Pack of 2',
+      fallbackSlug: 'wiz-liquid-dishwash-gel-lemon',
+      fallbackImage: '/assets/products/Dishwash-1L-01-Photoroom.png',
+      fallbackRegularPrice: 240.0,
+      fallbackSellingPrice: 199,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['dishwash', 'lemon', '1l', '2'],
+      relaxedTokens: ['dishwash', 'lemon', '1l'],
+      optionalTokens: ['refill', 'pack', 'pouch']
     },
     {
-      id: 'wiz-dishwash-ref',
-      productId: 'prod-dishwash',
-      title: 'Dishwash Gel 750ml',
-      slug: 'wiz-power-degreasing-dishwash-gel-750ml',
-      image: '/assets/products/1L Dish Wash Pouch.jpg',
-      regularPrice: 135.00,
-      sellingPrice: 99,
-      badge: null,
-      isSoldout: false,
-      category: 'Home Care'
+      id: 'ess-floor-cleaner-rose-1l-pack2',
+      fallbackProductId: 'prod-floor-cleaner',
+      targetName: 'Floor Cleaner Rose 1L Refill - Pack of 2',
+      fallbackSlug: 'wiz-lavender-floor-cleaner-1l',
+      fallbackImage: '/assets/products/Floor-Cleaner-Rose-1L-01-Photoroom.png',
+      fallbackRegularPrice: 240.0,
+      fallbackSellingPrice: 199,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['floor', 'rose', '1l', '2'],
+      relaxedTokens: ['floor', 'rose', '1l'],
+      optionalTokens: ['cleaner', 'refill', 'pack', 'pouch']
     },
     {
-      id: 'wiz-floor-cleaner-ref',
-      productId: 'prod-floor-cleaner',
-      title: 'Disinfectant Floor Cleaner',
-      slug: 'wiz-disinfectant-floor-cleaner-citrus-750ml',
-      image: '/assets/products/Lemon-Floor-Cleaner 1L.jpg',
-      regularPrice: 145.00,
-      sellingPrice: 110,
-      badge: null,
-      isSoldout: false,
-      category: 'Home Care'
-    },
-    {
-      id: 'wiz-bodywash-ref',
-      productId: 'prod-bodywash',
-      title: 'Moisturizing Bodywash 300ml',
-      slug: 'wiz-moisturizing-bodywash-citrus-splash-300ml',
-      image: '/assets/products/Lemon Bodywash 5L.jpg',
-      regularPrice: 180.00,
-      sellingPrice: 149,
-      badge: null,
-      isSoldout: false,
-      category: 'Personal Care'
-    },
-    {
-      id: 'wiz-sanitizer-ref',
-      productId: 'prod-hand-sanitizer',
-      title: 'Instant Hand Sanitizer 500ml',
-      slug: 'wiz-instant-hand-sanitizer-gel-500ml',
-      image: '/assets/products/Sanitizer.jpg',
-      regularPrice: 150.00,
-      sellingPrice: 120,
-      badge: null,
-      isSoldout: false,
-      category: 'Personal Care'
-    },
-    {
-      id: 'wiz-toilet-cleaner-ref',
-      productId: 'prod-toilet-cleaner',
-      title: 'Disinfectant Toilet Cleaner 1L',
-      slug: 'wiz-disinfectant-toilet-cleaner-1l',
-      image: '/assets/products/Toilet-Cleaner 1L.jpg',
-      regularPrice: 150.00,
-      sellingPrice: 93,
-      badge: null,
-      isSoldout: false,
-      category: 'Home Care'
-    },
-    {
-      id: 'wiz-glass-cleaner-ref',
-      productId: 'prod-glass-cleaner',
-      title: 'Sparkle Glass Cleaner 1L',
-      slug: 'wiz-sparkle-glass-cleaner-1l',
-      image: '/assets/products/Glass-Cleaner 1L.jpg',
-      regularPrice: 145.00,
-      sellingPrice: 99,
-      badge: null,
-      isSoldout: false,
-      category: 'Home Care'
+      id: 'ess-bodywash-paradise-lily-5l',
+      fallbackProductId: 'prod-bodywash',
+      targetName: 'Body Wash Paradise Lily - 5L',
+      fallbackSlug: 'wiz-nourishing-bodywash-aloe-500ml',
+      fallbackImage: '/assets/products/Bodywash-Lily-5L-01-Photoroom.png',
+      fallbackRegularPrice: 599.0,
+      fallbackSellingPrice: 499,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['bodywash', 'lily', '5l'],
+      relaxedTokens: ['bodywash', 'lily'],
+      optionalTokens: ['paradise', 'can']
     }
   ];
+
+  const HOME_CARE_PRODUCT_SPECS: HighlightedProductSpec[] = [
+    {
+      id: 'hc-laundry-topload-2l-pouch',
+      fallbackProductId: 'prod-laundry-detergent',
+      targetName: 'Laundry Detergent Top Load 2L Refill Pouch',
+      fallbackSlug: 'wiz-liquid-matic-laundry-detergent-2l',
+      fallbackImage: '/assets/products/2L-Top Load-Photoroom (1).png',
+      fallbackRegularPrice: 399.0,
+      fallbackSellingPrice: 320,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['topload', '2l'],
+      relaxedTokens: ['laundry', '2l'],
+      optionalTokens: ['laundry', 'detergent', 'liquid', 'matic', 'refill', 'pouch']
+    },
+    {
+      id: 'hc-dishwash-lemon-1l-pack2',
+      fallbackProductId: 'prod-dishwash',
+      targetName: 'Dish Wash Lemon 1L Refill - Pack of 2',
+      fallbackSlug: 'wiz-liquid-dishwash-gel-lemon',
+      fallbackImage: '/assets/products/Dishwash-1L-01-Photoroom.png',
+      fallbackRegularPrice: 240.0,
+      fallbackSellingPrice: 199,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['dishwash', 'lemon', '1l', '2'],
+      relaxedTokens: ['dishwash', 'lemon', '1l'],
+      optionalTokens: ['refill', 'pack', 'pouch']
+    },
+    {
+      id: 'hc-floor-cleaner-lemon-1l-pack2',
+      fallbackProductId: 'prod-floor-cleaner',
+      targetName: 'Floor Cleaner Lemon 1L (Pack of 2)',
+      fallbackSlug: 'wiz-lavender-floor-cleaner-1l',
+      fallbackImage: '/assets/products/1L Floor Cleaner Pouch Lemon (1)-Photoroom-Photoroom.png',
+      fallbackRegularPrice: 240.0,
+      fallbackSellingPrice: 199,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['floor', 'lemon', '1l', '2'],
+      relaxedTokens: ['floor', 'lemon', '1l'],
+      optionalTokens: ['cleaner', 'pack', 'refill', 'pouch']
+    },
+    {
+      id: 'hc-glass-surface-cleaner-750ml',
+      fallbackProductId: 'prod-glass-cleaner',
+      targetName: 'Glass & Multi Surface Cleaner 750ml Spray',
+      fallbackSlug: 'wiz-sparkle-glass-cleaner-1l',
+      fallbackImage: '/assets/products/Glass Cleaner 750ml 01-Photoroom.png',
+      fallbackRegularPrice: 165.0,
+      fallbackSellingPrice: 129,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['glass', '750ml'],
+      relaxedTokens: ['glass', 'cleaner'],
+      optionalTokens: ['multi', 'surface', 'spray', 'bottle']
+    },
+    {
+      id: 'hc-toilet-cleaner-5l-can',
+      fallbackProductId: 'prod-toilet-cleaner',
+      targetName: 'Toilet Cleaner 5 Litre Can',
+      fallbackSlug: 'wiz-disinfectant-toilet-cleaner-1l',
+      fallbackImage: '/assets/products/Toilet Cleaner 5L 01-Photoroom.png',
+      fallbackRegularPrice: 550.0,
+      fallbackSellingPrice: 449,
+      fallbackGroup: 'Home Care',
+      strictTokens: ['toilet', '5l'],
+      relaxedTokens: ['toilet', 'cleaner'],
+      optionalTokens: ['can', 'disinfectant']
+    }
+  ];
+
+  const PERSONAL_CARE_PRODUCT_SPECS: HighlightedProductSpec[] = [
+    {
+      id: 'pc-orange-handwash',
+      fallbackProductId: 'prod-handwash',
+      targetName: 'Orange Handwash',
+      fallbackSlug: 'wiz-anti-bacterial-handwash-500ml',
+      fallbackImage: '/assets/products/Orange Handwash - 01-Photoroom.png',
+      fallbackRegularPrice: 125.0,
+      fallbackSellingPrice: 99,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['orange', 'handwash'],
+      relaxedTokens: ['orange', 'handwash'],
+      optionalTokens: ['500ml', 'bottle', 'wiz']
+    },
+    {
+      id: 'pc-sandal-clear-bodywash-5l',
+      fallbackProductId: 'prod-bodywash',
+      targetName: 'Sandal Clear Body Wash 5L',
+      fallbackSlug: 'wiz-nourishing-bodywash-aloe-500ml',
+      fallbackImage: '/assets/products/Bodywash-Sandal-5L-01-Photoroom.png',
+      fallbackRegularPrice: 599.0,
+      fallbackSellingPrice: 499,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['sandal', 'bodywash', '5l'],
+      relaxedTokens: ['sandal', 'bodywash'],
+      optionalTokens: ['clear', 'can']
+    },
+    {
+      id: 'pc-wet-wipes-cucumber-25',
+      fallbackProductId: 'prod-wet-wipes',
+      targetName: 'Wet Wipes Cucumber & Aloe Vera - 25 Pulls',
+      fallbackSlug: 'wiz-wet-wipes-80-pulls',
+      fallbackImage: '/assets/products/Wet-Wipes-Cucumber-01-Photoroom.png',
+      fallbackRegularPrice: 125.0,
+      fallbackSellingPrice: 99,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['cucumber', '25'],
+      relaxedTokens: ['wet', 'wipes', 'cucumber'],
+      optionalTokens: ['wet', 'wipes', 'aloe', 'vera', 'pulls']
+    },
+    {
+      id: 'pc-hand-sanitizer-2ml-500',
+      fallbackProductId: 'prod-sanitizer',
+      targetName: 'Hand Sanitizer 2ml - Pack of 500',
+      fallbackSlug: 'wiz-instant-hand-sanitizer-5l',
+      fallbackImage: '/assets/products/Sanitizer-Single-01-Photoroom.png',
+      fallbackRegularPrice: 500.0,
+      fallbackSellingPrice: 399,
+      fallbackGroup: 'Personal Care',
+      strictTokens: ['sanitizer', '2ml', '500'],
+      relaxedTokens: ['sanitizer', '2ml'],
+      optionalTokens: ['hand', 'pack', 'pouch', 'sachet']
+    }
+  ];
+
+  const hasTokenMatch = (normText: string, wordList: string[], token: string): boolean => {
+    if (token.length <= 2 || /^\d+$/.test(token)) {
+      return wordList.includes(token);
+    }
+    return normText.includes(token);
+  };
+
+  const matchUploadedProduct = (spec: HighlightedProductSpec): Product | undefined => {
+    if (!products || products.length === 0) return undefined;
+    const normTarget = normalizeEssentialMatch(spec.targetName);
+
+    const scoreTokens = (tokens: string[], isStrict: boolean): Product | undefined => {
+      let best: { product: Product; score: number } | undefined;
+      for (const p of products) {
+        const normName = normalizeEssentialMatch(p.name || '');
+        const normCombined = normalizeEssentialMatch(`${p.name || ''} ${p.slug || ''} ${p.packagingSize || ''} ${p.fragrance || ''}`);
+        const nameWords = normName.split(' ').filter(Boolean);
+        const combinedWords = normCombined.split(' ').filter(Boolean);
+
+        const hasAll = tokens.every(
+          (t) => hasTokenMatch(normName, nameWords, t) || hasTokenMatch(normCombined, combinedWords, t)
+        );
+        if (!hasAll) continue;
+
+        let score = isStrict ? 500 : 200;
+        if (normName === normTarget) score += 1000;
+        else if (normName.startsWith(normTarget)) score += 700;
+        else if (tokens.every((t) => hasTokenMatch(normName, nameWords, t))) score += 250;
+
+        spec.optionalTokens.forEach((opt) => {
+          if (hasTokenMatch(normName, nameWords, opt)) score += 40;
+        });
+
+        // Prefer closer title length (e.g. "Lemon Handwash" over "Lemon Handwash 5L Can")
+        score -= Math.abs(normName.length - normTarget.length);
+
+        if (!best || score > best.score) {
+          best = { product: p, score };
+        }
+      }
+      return best?.product;
+    };
+
+    return scoreTokens(spec.strictTokens, true) || scoreTokens(spec.relaxedTokens, false);
+  };
+
+  const resolveEssentialTabGroup = (prod: Product | undefined, fallbackGroup: 'Home Care' | 'Personal Care'): 'Home Care' | 'Personal Care' | 'Paper Products' => {
+    if (!prod) return fallbackGroup;
+    const cat = (prod.category || '').toLowerCase();
+    const sub = (prod.subcategory || '').toLowerCase();
+    if (cat.includes('paper')) return 'Paper Products';
+    if (
+      sub === 'personal care' ||
+      cat.includes('handwash') ||
+      cat.includes('hand wash') ||
+      cat.includes('sanitizer') ||
+      cat.includes('wipe') ||
+      cat.includes('bodywash') ||
+      cat.includes('body wash')
+    ) {
+      return 'Personal Care';
+    }
+    if (
+      sub === 'household cleaners' ||
+      cat.includes('floor') ||
+      cat.includes('dish') ||
+      cat.includes('laundry') ||
+      cat.includes('glass') ||
+      cat.includes('toilet')
+    ) {
+      return 'Home Care';
+    }
+    return fallbackGroup;
+  };
+
+  const buildHighlightedItems = (specs: HighlightedProductSpec[]) =>
+    specs.map((spec) => {
+      const matched = matchUploadedProduct(spec);
+      const regularPrice = matched ? Number(matched.regularPrice) || 0 : spec.fallbackRegularPrice;
+      const sellingPrice = matched ? Number(matched.sellingPrice) || 0 : spec.fallbackSellingPrice;
+      const computedDiscount = matched
+        ? Number(matched.discountPercent) ||
+          (regularPrice > sellingPrice && regularPrice > 0
+            ? Math.round(((regularPrice - sellingPrice) / regularPrice) * 100)
+            : 0)
+        : 0;
+      const isSoldout = matched ? Boolean(matched.isSoldout || matched.stock <= 0) : false;
+      const badge = isSoldout
+        ? 'Soldout'
+        : computedDiscount > 0
+        ? `${Math.round(computedDiscount)}% OFF`
+        : null;
+
+      return {
+        id: matched ? `${spec.id}-${matched.id}` : spec.id,
+        productId: matched?.id || spec.fallbackProductId,
+        title: matched?.name || spec.targetName,
+        slug: matched?.slug || spec.fallbackSlug,
+        image: (matched?.images && matched.images[0]) || spec.fallbackImage,
+        regularPrice,
+        sellingPrice,
+        badge,
+        isSoldout,
+        category: resolveEssentialTabGroup(matched, spec.fallbackGroup)
+      };
+    });
+
+  const allEssentialsItems = buildHighlightedItems(ESSENTIAL_PRODUCT_SPECS);
+  const homeCareItems = buildHighlightedItems(HOME_CARE_PRODUCT_SPECS);
+  const personalCareItems = buildHighlightedItems(PERSONAL_CARE_PRODUCT_SPECS);
 
   // Category Tab Small Thumbnails state with Add / Delete support
   const DEFAULT_TAB_THUMBNAILS: Record<'all' | 'home' | 'personal', string | null> = {
@@ -810,12 +1058,12 @@ export const HomePage: React.FC = () => {
     }
   ];
 
-  const displayedEssentialsItems = allEssentialsItems.filter((item) => {
-    if (activeCategoryFilter === 'all') return true;
-    if (activeCategoryFilter === 'home') return item.category === 'Home Care' || item.category === 'Paper Products';
-    if (activeCategoryFilter === 'personal') return item.category === 'Personal Care';
-    return true;
-  });
+  const displayedEssentialsItems =
+    activeCategoryFilter === 'home'
+      ? homeCareItems
+      : activeCategoryFilter === 'personal'
+      ? personalCareItems
+      : allEssentialsItems;
 
   const updateEssentialsScrollState = () => {
     const el = carouselContainerRef.current;
@@ -836,7 +1084,7 @@ export const HomePage: React.FC = () => {
     updateEssentialsScrollState();
     window.addEventListener('resize', updateEssentialsScrollState);
     return () => window.removeEventListener('resize', updateEssentialsScrollState);
-  }, []);
+  }, [displayedEssentialsItems.length, products.length]);
 
   const handlePrevCategoryItems = () => {
     const el = carouselContainerRef.current;
@@ -2703,99 +2951,111 @@ export const HomePage: React.FC = () => {
           className="flex items-stretch gap-3.5 sm:gap-6 lg:gap-7 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
-          {displayedEssentialsItems.map((item) => (
-            <div
-              key={item.id}
-              className="group shrink-0 snap-start w-[calc((100%-14px)/2)] sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-48px)/3)] lg:w-[calc((100%-84px)/4)] flex flex-col justify-between"
-            >
-              {/* Product Image Container: #f6f6f6 clean background, centered packshot */}
-              <div className="relative w-full aspect-[1/1.08] sm:aspect-[4/5] bg-[#f6f6f6] flex items-center justify-center p-3 sm:p-6 md:p-8 overflow-hidden">
-                <Link
-                  to={`/product/${item.slug}`}
-                  onClick={() => {
-                    const matched = products.find((p) => p.id === item.productId || p.slug === item.slug.replace('/product/', ''));
-                    if (matched) recordRecentlyViewed(matched);
-                  }}
-                  className="w-full h-full flex items-center justify-center"
-                >
-                  <img
-                    src={resolveAssetUrl(item.image)}
-                    alt={item.title}
-                    loading="lazy"
-                    className="w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
-                  />
-                </Link>
+          {displayedEssentialsItems.map((item) => {
+            const matchedProd = products.find(
+              (p) => p.id === item.productId || p.slug === item.slug
+            );
+            const productHref = `/product/${matchedProd?.slug || item.slug}`;
+            const isItemSoldout = matchedProd
+              ? Boolean(matchedProd.isSoldout || matchedProd.stock <= 0)
+              : item.isSoldout;
+            const handleCardNavigate = () => {
+              if (matchedProd) recordRecentlyViewed(matchedProd);
+            };
 
-                {/* Badges matching attached image: 25% OFF (coral) & Soldout (black) */}
-                {item.badge === '25% OFF' && (
-                  <span
-                    className="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 bg-[#ff5757] text-white text-[10px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-0.5 sm:py-1 shadow-xs tracking-wide rounded-full"
-                    style={{ borderRadius: '9999px' }}
-                  >
-                    25% OFF
-                  </span>
-                )}
-                {item.isSoldout && (
-                  <span
-                    className="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 bg-black text-white text-[10px] sm:text-xs font-semibold px-3 sm:px-4 py-0.5 sm:py-1 shadow-xs tracking-wide rounded-full"
-                    style={{ borderRadius: '9999px' }}
-                  >
-                    Soldout
-                  </span>
-                )}
-
-                {/* Add to Bag hover button on card */}
-                <div className="absolute inset-x-4 bottom-4 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
-                  {item.isSoldout ? (
-                    <button
-                      disabled
-                      className="w-full bg-gray-200 text-gray-500 py-2.5 px-4 text-xs font-semibold uppercase tracking-wider cursor-not-allowed text-center shadow-md rounded-none"
-                    >
-                      Sold Out
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleAddToCart(item)}
-                      className={`w-full py-2.5 px-4 text-xs font-semibold uppercase tracking-wider transition-colors shadow-md flex items-center justify-center space-x-1.5 cursor-pointer rounded-none ${
-                        addedNoticeMap[item.id]
-                          ? 'bg-green-600 text-white'
-                          : 'bg-black hover:bg-[#7a49a6] text-white'
-                      }`}
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>{addedNoticeMap[item.id] ? 'Added to Bag ✓' : 'Add to Bag'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Product Info below container: Left Aligned Title + Price matching attached layout */}
-              <div className="pt-2 sm:pt-3 pb-0.5 sm:pb-1 text-left">
-                <h3 className="text-sm sm:text-[15px] font-normal text-gray-900 hover:text-black transition-colors leading-snug text-left">
+            return (
+              <div
+                key={item.id}
+                className="group shrink-0 snap-start w-[calc((100%-14px)/2)] sm:w-[calc((100%-24px)/2)] md:w-[calc((100%-48px)/3)] lg:w-[calc((100%-84px)/4)] flex flex-col justify-between"
+              >
+                {/* Product Image Container: #f6f6f6 clean background, centered packshot */}
+                <div className="relative w-full aspect-[1/1.08] sm:aspect-[4/5] bg-[#f6f6f6] flex items-center justify-center overflow-hidden">
                   <Link
-                    to={`/product/${item.slug}`}
-                    onClick={() => {
-                      const matched = products.find((p) => p.id === item.productId || p.slug === item.slug.replace('/product/', ''));
-                      if (matched) recordRecentlyViewed(matched);
-                    }}
+                    to={productHref}
+                    onClick={handleCardNavigate}
+                    className="w-full h-full flex items-center justify-center p-3 sm:p-6 md:p-8 cursor-pointer"
                   >
-                    {item.title}
+                    <img
+                      src={resolveAssetUrl(item.image)}
+                      alt={item.title}
+                      loading="lazy"
+                      className="w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
+                    />
                   </Link>
-                </h3>
 
-                <div className="mt-1 flex items-center justify-start space-x-2 text-left">
-                  {item.regularPrice && (
-                    <span className="text-xs sm:text-[13px] text-gray-400 line-through font-normal">
-                      ₹{item.regularPrice.toFixed(2)}
+                  {/* Badges matching uploaded product discount & Soldout status */}
+                  {!isItemSoldout && item.badge && (
+                    <span
+                      className="pointer-events-none absolute top-2.5 left-2.5 sm:top-4 sm:left-4 bg-[#ff5757] text-white text-[10px] sm:text-xs font-semibold px-2.5 sm:px-3.5 py-0.5 sm:py-1 shadow-xs tracking-wide rounded-full"
+                      style={{ borderRadius: '9999px' }}
+                    >
+                      {item.badge}
                     </span>
                   )}
-                  <span className="text-xs sm:text-sm font-semibold text-gray-900">
-                    ₹{item.sellingPrice}
-                  </span>
+                  {isItemSoldout && (
+                    <span
+                      className="pointer-events-none absolute top-2.5 left-2.5 sm:top-4 sm:left-4 bg-black text-white text-[10px] sm:text-xs font-semibold px-3 sm:px-4 py-0.5 sm:py-1 shadow-xs tracking-wide rounded-full"
+                      style={{ borderRadius: '9999px' }}
+                    >
+                      Soldout
+                    </span>
+                  )}
+
+                  {/* Add to Bag hover button on card (never intercepts clicks when invisible) */}
+                  <div className="hidden sm:block pointer-events-none group-hover:pointer-events-auto absolute inset-x-4 bottom-4 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
+                    {isItemSoldout ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="w-full bg-gray-200 text-gray-500 py-2.5 px-4 text-xs font-semibold uppercase tracking-wider cursor-not-allowed text-center shadow-md rounded-none"
+                      >
+                        Sold Out
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleAddToCart(item);
+                        }}
+                        className={`w-full py-2.5 px-4 text-xs font-semibold uppercase tracking-wider transition-colors shadow-md flex items-center justify-center space-x-1.5 cursor-pointer rounded-none ${
+                          addedNoticeMap[item.id]
+                            ? 'bg-green-600 text-white'
+                            : 'bg-black hover:bg-[#7a49a6] text-white'
+                        }`}
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>{addedNoticeMap[item.id] ? 'Added to Bag ✓' : 'Add to Bag'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {/* Product Info below container: Entire title & price area redirects to Product Detail Page */}
+                <Link
+                  to={productHref}
+                  onClick={handleCardNavigate}
+                  className="block pt-2 sm:pt-3 pb-0.5 sm:pb-1 text-left cursor-pointer group/info"
+                >
+                  <h3 className="text-sm sm:text-[15px] font-normal text-gray-900 group-hover/info:text-[#7a49a6] transition-colors leading-snug text-left">
+                    {item.title}
+                  </h3>
+
+                  <div className="mt-1 flex items-center justify-start space-x-2 text-left">
+                    {item.regularPrice > item.sellingPrice && (
+                      <span className="text-xs sm:text-[13px] text-gray-400 line-through font-normal">
+                        ₹{item.regularPrice.toFixed(2)}
+                      </span>
+                    )}
+                    <span className="text-xs sm:text-sm font-semibold text-gray-900">
+                      ₹{item.sellingPrice}
+                    </span>
+                  </div>
+                </Link>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
 

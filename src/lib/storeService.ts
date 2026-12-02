@@ -16,7 +16,10 @@ import {
   INITIAL_SETTINGS,
   INITIAL_COUPONS,
   INITIAL_FREEBIES,
-  INITIAL_BLOG_POSTS
+  INITIAL_BLOG_POSTS,
+  DEFAULT_CATEGORY_FILTERS,
+  DEFAULT_FRAGRANCE_OPTIONS,
+  DEFAULT_PACKAGING_PRESETS
 } from './initialData';
 import {
   Product,
@@ -24,6 +27,7 @@ import {
   Coupon,
   Freebie,
   GeneralSettings,
+  CategoryFilterConfig,
   OrderEnquiry,
   BulkEnquiry,
   AnalyticsEvent,
@@ -76,6 +80,91 @@ export function cleanFirestoreData<T>(obj: T): T {
   return obj;
 }
 
+export function resolveCategorySlug(categoryOrSlug?: string): string {
+  const raw = (categoryOrSlug || '').toLowerCase().trim();
+  if (!raw) return '';
+  if (raw === 'dish cleaner' || raw === 'dish wash' || raw === 'dishwash' || raw === 'dish-cleaner' || raw === 'dish-wash') {
+    return 'dishwash';
+  }
+  if (raw === 'hand wash' || raw === 'handwash') return 'handwash';
+  if (raw === 'hand sanitizer' || raw === 'hand-sanitizer') return 'hand-sanitizer';
+  if (raw === 'wet wipes' || raw === 'wet-wipes') return 'wet-wipes';
+  if (raw === 'body wash' || raw === 'bodywash') return 'bodywash';
+  if (raw === 'floor cleaner' || raw === 'floor-cleaner') return 'floor-cleaner';
+  if (raw === 'glass cleaner' || raw === 'glass-cleaner') return 'glass-cleaner';
+  if (raw === 'toilet cleaner' || raw === 'toilet-cleaner') return 'toilet-cleaner';
+  if (raw === 'laundry detergent' || raw === 'laundry-detergent') return 'laundry-detergent';
+  if (raw === 'paper products' || raw === 'paper-products') return 'paper-products';
+  return raw.replace(/\s+/g, '-');
+}
+
+export function mergeCategoryFilters(
+  savedFilters?: Record<string, CategoryFilterConfig>
+): Record<string, CategoryFilterConfig> {
+  const result: Record<string, CategoryFilterConfig> = {};
+
+  Object.entries(DEFAULT_CATEGORY_FILTERS).forEach(([slug, defCfg]) => {
+    const saved = savedFilters?.[slug];
+    result[slug] = {
+      slug,
+      categoryName: saved?.categoryName || defCfg.categoryName,
+      packagingSizes:
+        saved && Array.isArray(saved.packagingSizes) && saved.packagingSizes.length > 0
+          ? saved.packagingSizes
+              .map((sz) => normalizePackagingSize(sz, slug) || sz)
+              .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
+          : [...defCfg.packagingSizes],
+      fragrances:
+        saved && Array.isArray(saved.fragrances)
+          ? saved.fragrances
+              .map((f) => f.replace(/\s+/g, ' ').trim())
+              .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
+          : [...defCfg.fragrances]
+    };
+  });
+
+  if (savedFilters) {
+    Object.entries(savedFilters).forEach(([rawKey, cfg]) => {
+      const slug = resolveCategorySlug(cfg?.slug || rawKey);
+      if (slug && !result[slug] && cfg) {
+        result[slug] = {
+          slug,
+          categoryName: cfg.categoryName || rawKey,
+          packagingSizes: Array.isArray(cfg.packagingSizes)
+            ? cfg.packagingSizes
+                .map((sz) => normalizePackagingSize(sz, slug) || sz)
+                .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
+            : [],
+          fragrances: Array.isArray(cfg.fragrances)
+            ? cfg.fragrances
+                .map((f) => f.replace(/\s+/g, ' ').trim())
+                .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
+            : []
+        };
+      }
+    });
+  }
+
+  return result;
+}
+
+export function getCategoryFilterConfig(
+  settings: GeneralSettings | null | undefined,
+  categoryOrSlug?: string
+): CategoryFilterConfig {
+  const slug = resolveCategorySlug(categoryOrSlug);
+  const all = mergeCategoryFilters(settings?.categoryFilters);
+  if (slug && all[slug]) {
+    return all[slug];
+  }
+  return {
+    slug,
+    categoryName: categoryOrSlug || slug,
+    packagingSizes: settings?.packagingPresets || [...DEFAULT_PACKAGING_PRESETS],
+    fragrances: settings?.fragrancePresets || [...DEFAULT_FRAGRANCE_OPTIONS]
+  };
+}
+
 /**
  * Loads General Settings from Firestore or returns default settings
  */
@@ -98,18 +187,31 @@ export async function getGeneralSettings(): Promise<GeneralSettings> {
     console.warn('Could not read settings/general from Firestore, using initial settings:', error);
   }
 
-  const normalizedPresets = (
-    Array.isArray(merged.packagingPresets) && merged.packagingPresets.length > 0
-      ? merged.packagingPresets
-      : INITIAL_SETTINGS.packagingPresets || []
-  )
-    .map((sz) => normalizePackagingSize(sz))
-    .filter(Boolean)
-    .filter((sz, idx, arr) => arr.indexOf(sz) === idx);
+  const categoryFilters = mergeCategoryFilters(merged.categoryFilters);
+
+  const normalizedPresets = Array.from(
+    new Set([
+      ...(Array.isArray(merged.packagingPresets) && merged.packagingPresets.length > 0
+        ? merged.packagingPresets.map((sz) => normalizePackagingSize(sz) || sz)
+        : DEFAULT_PACKAGING_PRESETS),
+      ...Object.values(categoryFilters).flatMap((cfg) => cfg.packagingSizes)
+    ])
+  ).filter(Boolean);
+
+  const normalizedFragrancePresets = Array.from(
+    new Set([
+      ...(Array.isArray(merged.fragrancePresets) && merged.fragrancePresets.length > 0
+        ? merged.fragrancePresets.map((f) => f.replace(/\s+/g, ' ').trim())
+        : DEFAULT_FRAGRANCE_OPTIONS),
+      ...Object.values(categoryFilters).flatMap((cfg) => cfg.fragrances)
+    ])
+  ).filter(Boolean);
 
   return {
     ...merged,
     packagingPresets: normalizedPresets,
+    fragrancePresets: normalizedFragrancePresets,
+    categoryFilters,
     headerLogo: resolveAssetUrl(normalizeBrandLogoPath(merged.headerLogo)),
     footerLogo: resolveAssetUrl(normalizeBrandLogoPath(merged.footerLogo)),
     footerImage: resolveAssetUrl(merged.footerImage),
@@ -152,16 +254,31 @@ export async function getGeneralSettings(): Promise<GeneralSettings> {
  */
 export async function saveGeneralSettings(settings: GeneralSettings): Promise<void> {
   const path = SETTINGS_DOC_PATH;
-  const normalizedPresets = Array.isArray(settings.packagingPresets)
-    ? settings.packagingPresets
-        .map((sz) => normalizePackagingSize(sz))
-        .filter(Boolean)
-        .filter((sz, idx, arr) => arr.indexOf(sz) === idx)
-    : settings.packagingPresets;
+  const categoryFilters = mergeCategoryFilters(settings.categoryFilters);
+
+  const normalizedPresets = Array.from(
+    new Set([
+      ...(Array.isArray(settings.packagingPresets)
+        ? settings.packagingPresets.map((sz) => normalizePackagingSize(sz) || sz)
+        : DEFAULT_PACKAGING_PRESETS),
+      ...Object.values(categoryFilters).flatMap((cfg) => cfg.packagingSizes)
+    ])
+  ).filter(Boolean);
+
+  const normalizedFragrancePresets = Array.from(
+    new Set([
+      ...(Array.isArray(settings.fragrancePresets)
+        ? settings.fragrancePresets.map((f) => f.replace(/\s+/g, ' ').trim())
+        : DEFAULT_FRAGRANCE_OPTIONS),
+      ...Object.values(categoryFilters).flatMap((cfg) => cfg.fragrances)
+    ])
+  ).filter(Boolean);
 
   const cleanData = cleanFirestoreData({
     ...settings,
     packagingPresets: normalizedPresets,
+    fragrancePresets: normalizedFragrancePresets,
+    categoryFilters,
     headerLogo: settings.headerLogo ? normalizeBrandLogoPath(settings.headerLogo) : settings.headerLogo,
     footerLogo: settings.footerLogo ? normalizeBrandLogoPath(settings.footerLogo) : settings.footerLogo,
     footerImage: settings.footerImage ? normalizeAssetPath(settings.footerImage) : settings.footerImage,
@@ -213,45 +330,73 @@ export async function saveGeneralSettings(settings: GeneralSettings): Promise<vo
   }
 }
 
-export const DEFAULT_FRAGRANCE_PRESETS: string[] = [
-  'Neem & Aloe Vera',
-  'Citrus Lemon',
-  'Active Lemon',
-  'Lavender Blossom',
-  'Ocean Breeze',
-  'Power Pine',
-  'Fresh Linen',
-  'Aloe Vera & Chamomile',
-  'Rose Blossom',
-  'Unscented Natural'
-];
+export const DEFAULT_FRAGRANCE_PRESETS: string[] = DEFAULT_FRAGRANCE_OPTIONS;
 
 /**
- * Normalizes raw/shortened packaging size strings (e.g. '500 ml', '1 Litre', '2 Litre Can')
- * to standard Quick Packaging Presets as configured in the backend admin panel.
+ * Normalizes raw/shortened packaging size strings to canonical category packaging sizes
+ * configured in the backend admin panel.
  */
-export function normalizePackagingSize(rawSize: string, _category?: string): string {
+export function normalizePackagingSize(rawSize: string, category?: string): string {
   if (!rawSize) return '';
   const trimmed = rawSize.replace(/\s+/g, ' ').trim();
   const lower = trimmed.toLowerCase();
+  const catSlug = resolveCategorySlug(category);
 
-  // Laundry Top Load / Front Load distinct packaging formats
-  if (lower.includes('top load') && lower.includes('front load')) return '1 Litre Top Load & Front Load Pouch';
-  if (lower.includes('2') && lower.includes('top load')) return '2 Litre Top Load Pouch';
-  if (lower.includes('2') && lower.includes('front load')) return '2 Litre Front Load Pouch';
-  if (lower.includes('5') && lower.includes('top load')) return '5 Litre Can Top Load';
-  if (lower.includes('5') && lower.includes('front load')) return '5 Litre Can Front Load';
-
-  // Sanitizer 2ml sachet pack of 500
-  if (lower.includes('2ml') || lower.includes('2 ml') || lower.includes('pack of 500')) {
-    return '2ml Pouch pack of 500';
+  // Laundry Top Load / Front Load format -> canonical pouch/can size
+  if (lower.includes('top load') || lower.includes('front load')) {
+    if (lower.includes('5')) return '5 Litre Can';
+    if (lower.includes('2')) return '2 Litre Pouch';
+    if (lower.includes('1')) return '1 Litre Pouch';
   }
 
-  // Presets mapping
-  if (lower === '500 ml bottle' || lower === '500ml bottle' || lower === '500 ml pump bottle') return '500 ml Bottle';
-  if (lower === '750 ml bottle' || lower === '750ml bottle') return '750 ml Bottle';
-  if (lower === '1 litre pouch' || lower === '1 liter pouch' || lower === '1l pouch' || lower === '1 litre refill pouch') return '1 Litre Pouch';
-  if (lower === '1 litre bottle' || lower === '1 liter bottle' || lower === '1l bottle' || lower === '1 litre angled bottle' || lower === '1 litre pump bottle') return '1 Litre Bottle';
+  // Sanitizer 2ml Pouch
+  if (lower.includes('2ml') || lower.includes('2 ml') || lower.includes('pack of 500')) {
+    return '2ml Pouch';
+  }
+
+  // 500ml Bottle vs 500 ml Bottle (Hand Sanitizer uses 500ml Bottle; Handwash uses 500 ml Bottle)
+  if (
+    lower === '500 ml bottle' ||
+    lower === '500ml bottle' ||
+    lower === '500 ml pump bottle' ||
+    lower === '500 ml' ||
+    lower === '500ml' ||
+    lower === '500 ml pump' ||
+    lower === '500 ml dispenser' ||
+    lower === '500 ml spray' ||
+    lower === '500 ml trigger spray'
+  ) {
+    return catSlug === 'hand-sanitizer' ? '500ml Bottle' : '500 ml Bottle';
+  }
+
+  // 750ml Bottle
+  if (lower === '750 ml bottle' || lower === '750ml bottle' || lower === '750 ml' || lower === '750ml') {
+    return '750ml Bottle';
+  }
+
+  // 1 Litre formats
+  if (
+    lower === '1 litre bottle' ||
+    lower === '1 liter bottle' ||
+    lower === '1l bottle' ||
+    lower === '1 litre angled bottle' ||
+    lower === '1 litre pump bottle'
+  ) {
+    return '1 Litre Bottle';
+  }
+  if (
+    lower === '1 litre pouch' ||
+    lower === '1 liter pouch' ||
+    lower === '1l pouch' ||
+    lower === '1 litre refill pouch' ||
+    lower === '1 litre' ||
+    lower === '1 liter' ||
+    lower === '1l'
+  ) {
+    return '1 Litre Pouch';
+  }
+
+  // 2 Litre formats -> 2 Litre Pouch
   if (
     lower === '2 litre can' ||
     lower === '2 liter can' ||
@@ -260,42 +405,47 @@ export function normalizePackagingSize(rawSize: string, _category?: string): str
     lower === '2 liter pouch' ||
     lower === '2l pouch' ||
     lower === '2 litre refill pouch' ||
-    lower === '2 litre bottle'
+    lower === '2 litre bottle' ||
+    lower === '2 litre' ||
+    lower === '2 liter' ||
+    lower === '2l'
   ) {
     return '2 Litre Pouch';
   }
-  if (lower === '5 litre can' || lower === '5 liter can' || lower === '5l can' || lower === '5 litre heavy duty can' || lower === '5 litre commercial can' || lower === '5 litre bulk can' || lower === '5 litre heavy can') return '5 Litre Can';
-  if (lower === '250 ml bottle' || lower === '250ml bottle') return '250 ml Bottle';
 
-  if (lower.includes('pack of 2')) return 'Pack of 2';
-  if ((lower === 'pack of 4' || lower.includes('mega saver pack of 4') || lower.includes('pack of 4 (320')) && !(_category || '').toLowerCase().includes('paper')) return 'Pack of 4';
-  if (lower.includes('pack of 8')) return 'Pack of 8 Boxes';
-  if (lower.includes('pack of 4') || lower.includes('facial tissue')) return 'Pack of 4 Boxes';
-  if (lower.includes('80 pull') || lower === 'single pack wet wipes' || (lower.includes('wipes') && !lower.includes('pack of'))) return '80 Pulls Pack';
-
-  // Consolidate raw shortened fragments:
-  if (lower === '500 ml' || lower === '500ml' || lower === '500 ml pump' || lower === '500 ml dispenser' || lower === '500 ml spray' || lower === '500 ml trigger spray') {
-    return '500 ml Bottle';
-  }
-
-  if (lower === '750 ml' || lower === '750ml') {
-    return '750 ml Bottle';
-  }
-
-  if (lower === '1 litre' || lower === '1 liter' || lower === '1l') {
-    return '1 Litre Pouch';
-  }
-
-  if (lower === '2 litre' || lower === '2 liter' || lower === '2l') {
-    return '2 Litre Pouch';
-  }
-
-  if (lower === '5 litre' || lower === '5 liter' || lower === '5l') {
+  // 5 Litre Can formats
+  if (
+    lower === '5 litre can' ||
+    lower === '5 liter can' ||
+    lower === '5l can' ||
+    lower === '5 litre heavy duty can' ||
+    lower === '5 litre commercial can' ||
+    lower === '5 litre bulk can' ||
+    lower === '5 litre heavy can' ||
+    lower === '5 litre' ||
+    lower === '5 liter' ||
+    lower === '5l'
+  ) {
     return '5 Litre Can';
   }
 
-  if (lower === '250 ml' || lower === '250ml') {
+  if (lower === '250 ml bottle' || lower === '250ml bottle' || lower === '250 ml' || lower === '250ml') {
     return '250 ml Bottle';
+  }
+
+  // Wet Wipes pulls & single wipe
+  if (lower === '25 pulls' || lower === '25 pull' || lower === '25 pulls pack') return '25 Pulls';
+  if (lower === 'single wipe' || lower === 'single wipe sachet') return 'Single Wipe';
+
+  // Paper Products pulls & Pack of 4
+  if (lower === '60 pulls' || lower === '60 pull' || lower === '60 pulls box') return '60 Pulls';
+  if (lower === '100 pulls' || lower === '100 pull' || lower === '100 pulls box') return '100 Pulls';
+  if (lower === '200 pulls' || lower === '200 pull' || lower === '200 pulls box') return '200 Pulls';
+  if (lower === '300 pulls' || lower === '300 pull' || lower === '300 pulls jumbo box' || lower === '300 pulls box') {
+    return '300 Pulls';
+  }
+  if (lower === 'pack of 4' || lower === 'pack of 4 boxes' || lower.startsWith('pack of 4 boxes')) {
+    return 'Pack of 4';
   }
 
   return trimmed;
@@ -318,20 +468,35 @@ export function doesPackagingSizeMatch(candidateRaw: string, selectedRaw: string
   const rawSelected = canonicalSizeKey(selectedRaw);
 
   if (!normCandidate || !normSelected) return false;
-  if (normCandidate === normSelected || rawCandidate === rawSelected || normCandidate === rawSelected) {
+  if (
+    normCandidate === normSelected ||
+    rawCandidate === rawSelected ||
+    normCandidate === rawSelected ||
+    rawCandidate === normSelected
+  ) {
     return true;
   }
 
-  // Exact bulk equivalence across Laundry Top/Front Load variants when filtering by base bulk pack
+  // Bulk equivalence across Laundry Top/Front Load variants
   if (normSelected === '1litre pouch' && normCandidate === '1litre top load and front load pouch') return true;
   if (normSelected === '2litre pouch' && (normCandidate === '2litre top load pouch' || normCandidate === '2litre front load pouch')) return true;
   if (normSelected === '5litre can' && (normCandidate === '5litre can top load' || normCandidate === '5litre can front load')) return true;
+
+  // Paper Products Pulls & Boxes equivalence
+  if (normSelected === 'pack of 4' && rawCandidate.includes('pack of 4')) return true;
+  if (normSelected === '25 pulls' && rawCandidate.includes('25 pulls')) return true;
+  if (normSelected === 'single wipe' && rawCandidate.includes('single wipe')) return true;
+  if (normSelected === '2ml pouch' && rawCandidate.includes('2ml pouch')) return true;
 
   return false;
 }
 
 export function extractProductFragrances(product: Product): string[] {
-  if (product.category === 'Paper Products') return [];
+  const catSlug = resolveCategorySlug(product.category);
+  if (catSlug === 'paper-products' && (!product.filterSchemaVersion || product.filterSchemaVersion < 2)) {
+    return [];
+  }
+
   const rawItems: string[] = [];
   if (product.fragrance && typeof product.fragrance === 'string') {
     product.fragrance.split(',').forEach((s) => rawItems.push(s));
@@ -348,9 +513,11 @@ export function extractProductFragrances(product: Product): string[] {
   rawItems.forEach((item) => {
     const cleaned = item.replace(/\s+/g, ' ').trim();
     const lower = cleaned.toLowerCase();
-    if (!cleaned || lower === 'n/a' || lower === 'none' || lower === 'unscented pure') return;
+    if (!cleaned || lower === 'n/a' || lower === 'none' || lower === 'unscented pure' || lower === 'unscented natural') {
+      return;
+    }
     if (!seen.has(lower)) {
-      const presetMatch = DEFAULT_FRAGRANCE_PRESETS.find((p) => p.toLowerCase() === lower);
+      const presetMatch = DEFAULT_FRAGRANCE_OPTIONS.find((p) => p.toLowerCase() === lower);
       seen.set(lower, presetMatch || cleaned);
     }
   });
@@ -378,7 +545,11 @@ const isDiscontinuedProductOrVariant = (
  * overlaying any locally saved/edited products while reconciling new catalog variants
  * and removing discontinued SKUs.
  */
-export async function getProducts(): Promise<Product[]> {
+export async function getProducts(
+  options: boolean | { includeDrafts?: boolean } = false
+): Promise<Product[]> {
+  const includeDrafts =
+    typeof options === 'boolean' ? options : Boolean(options?.includeDrafts);
   const firestoreProducts: Product[] = [];
   try {
     const snapshot = await getDocs(collection(db, 'products'));
@@ -421,6 +592,8 @@ export async function getProducts(): Promise<Product[]> {
   const finalProducts = Array.from(map.values())
     .filter((p) => {
       if (deletedIds.has(p.id)) return false;
+      // Exclude Draft products (published !== true) from frontend storefront listings
+      if (!includeDrafts && p.published !== true) return false;
       // Remove any standalone discontinued SKU products (Sanitizer 50ml/200ml, Toilet Cleaner 750ml)
       if (isDiscontinuedProductOrVariant(p.category || p.name || '', `${p.name} ${p.slug} ${p.packagingSize || ''}`)) {
         return false;
@@ -429,37 +602,41 @@ export async function getProducts(): Promise<Product[]> {
     })
     .map((p) => {
       const initialMatch = initialById.get(p.id);
+      const isLegacySchema = !p.filterSchemaVersion || p.filterSchemaVersion < 2;
       const rawVariants = Array.isArray(p.variants) ? [...p.variants] : [];
-      const supersededIds = new Set(['var-lm-2l', 'var-lm-5l', 'var-gc-500']);
+      const supersededIds = new Set([
+        'var-lm-2l',
+        'var-lm-5l',
+        'var-gc-500',
+        'var-ww-single',
+        'var-ww-pack2',
+        'var-ww-pack4',
+        'var-ww-single-free',
+        'var-bw-250',
+        'var-bw-500',
+        'var-ft-p8'
+      ]);
 
-      // Filter out discontinued variants (50ml/200ml Sanitizer, 750ml Toilet Cleaner) and superseded generic seeds
-      const cleanedVariants = rawVariants
+      // Filter out discontinued variants and superseded seeds
+      let cleanedVariants = rawVariants
         .filter((v) => !isDiscontinuedProductOrVariant(p.category || p.name || '', `${v.name || ''} ${v.packagingSize || ''} ${v.sku || ''}`))
-        .filter((v) => !(initialMatch && supersededIds.has(v.id)))
-        .map((v) => {
-          // Upgrade legacy un-distinguished 1L variants for Toilet Cleaner & Glass Cleaner to 1 Litre Pouch
-          if ((p.id === 'prod-toilet-cleaner' && v.id === 'var-tc-1l') || (p.id === 'prod-glass-cleaner' && v.id === 'var-gc-1l')) {
+        .filter((v) => !(initialMatch && isLegacySchema && supersededIds.has(v.id)));
+
+      if (initialMatch && isLegacySchema && Array.isArray(initialMatch.variants)) {
+        const initVarById = new Map(initialMatch.variants.map((iv) => [iv.id, iv]));
+        cleanedVariants = cleanedVariants.map((v) => {
+          const matchVar = initVarById.get(v.id);
+          if (matchVar) {
             return {
               ...v,
-              name: '1 Litre Refill Pouch',
-              packagingSize: '1 Litre Pouch'
-            };
-          }
-          if (p.id === 'prod-laundry-detergent' && v.id === 'var-lm-1l') {
-            return {
-              ...v,
-              name: '1 Litre Top Load & Front Load Pouch',
-              packagingSize: '1 Litre Top Load & Front Load Pouch'
+              name: matchVar.name,
+              packagingSize: matchVar.packagingSize
             };
           }
           return v;
         });
-
-      // Reconcile new catalog variants from INITIAL_PRODUCTS if missing in legacy DB/localStorage seeds
-      if (initialMatch && Array.isArray(initialMatch.variants)) {
         initialMatch.variants.forEach((initVar) => {
-          const exists = cleanedVariants.some((cv) => cv.id === initVar.id);
-          if (!exists) {
+          if (!cleanedVariants.some((cv) => cv.id === initVar.id)) {
             cleanedVariants.push(initVar);
           }
         });
@@ -473,14 +650,23 @@ export async function getProducts(): Promise<Product[]> {
           : normalizePackagingSize(v.name, p.category)
       }));
 
-      const basePack = p.packagingSize ? normalizePackagingSize(p.packagingSize, p.category) : p.packagingSize;
+      const rawBasePack =
+        initialMatch && isLegacySchema ? initialMatch.packagingSize || '' : p.packagingSize;
+      const basePack = rawBasePack ? normalizePackagingSize(rawBasePack, p.category) : rawBasePack;
       const isPersonalCareCategory = p.category === 'Handwash' || p.category === 'Hand Sanitizer';
+
+      const upgradedFragrance =
+        initialMatch && isLegacySchema ? initialMatch.fragrance ?? '' : p.fragrance;
+      const upgradedFragrances =
+        initialMatch && isLegacySchema ? initialMatch.fragrances ?? [] : p.fragrances;
 
       return {
         ...p,
         subcategory: isPersonalCareCategory && p.subcategory === 'Household Cleaners' ? 'Personal Care' : p.subcategory,
         images: Array.isArray(p.images) ? p.images.map((img) => resolveAssetUrl(img)) : [],
         packagingSize: basePack,
+        fragrance: upgradedFragrance,
+        fragrances: upgradedFragrances,
         variants: normalizedVariants
       };
     });
@@ -511,6 +697,7 @@ export async function saveProduct(product: Product): Promise<Product> {
       ? normalizePackagingSize(product.packagingSize, product.category)
       : '',
     variants: normalizedVariants,
+    filterSchemaVersion: 2,
     updatedAt: new Date().toISOString()
   });
 
@@ -740,8 +927,9 @@ export async function deleteCategory(categoryId: string): Promise<void> {
  */
 export async function createOrderEnquiry(order: OrderEnquiry): Promise<void> {
   const path = `orders/${order.id}`;
+  const cleanOrder = cleanFirestoreData(order);
   try {
-    await setDoc(doc(db, 'orders', order.id), order);
+    await setDoc(doc(db, 'orders', order.id), cleanOrder);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

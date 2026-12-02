@@ -9,7 +9,7 @@ const MAX_ITEMS = 4;
  * Saves up to 4 most recently clicked products in localStorage.
  */
 export const recordRecentlyViewed = (product: Product): void => {
-  if (!product || !product.id) return;
+  if (!product || !product.id || product.published !== true) return;
 
   try {
     const stored = localStorage.getItem(RECENTLY_VIEWED_KEY);
@@ -57,16 +57,19 @@ export const getRecentlyViewed = (): Product[] => {
     if (!stored) return [];
     const parsed = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
-    return parsed.slice(0, MAX_ITEMS).map((p: Product) => ({
-      ...p,
-      images: Array.isArray(p.images) ? p.images.map((img) => resolveAssetUrl(img)) : [],
-      variants: Array.isArray(p.variants)
-        ? p.variants.map((v) => ({
-            ...v,
-            image: v.image ? resolveAssetUrl(v.image) : v.image
-          }))
-        : p.variants
-    }));
+    return parsed
+      .filter((p: Product) => Boolean(p && p.published === true))
+      .slice(0, MAX_ITEMS)
+      .map((p: Product) => ({
+        ...p,
+        images: Array.isArray(p.images) ? p.images.map((img) => resolveAssetUrl(img)) : [],
+        variants: Array.isArray(p.variants)
+          ? p.variants.map((v) => ({
+              ...v,
+              image: v.image ? resolveAssetUrl(v.image) : v.image
+            }))
+          : p.variants
+      }));
   } catch (err) {
     console.warn('Failed to parse recently viewed products:', err);
     return [];

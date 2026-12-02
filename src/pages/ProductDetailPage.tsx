@@ -384,8 +384,8 @@ export const ProductDetailPage: React.FC = () => {
               <div className="flex items-center space-x-4 mt-2 text-xs text-gray-500">
                 <span>SKU: <strong className="text-gray-800 font-mono">{selectedVariant.sku}</strong></span>
                 <span>•</span>
-                <span className={selectedVariant.stock > 0 ? 'text-green-600 font-semibold' : 'text-[#ff675d] font-semibold'}>
-                  {selectedVariant.stock > 0 ? `In Stock (${selectedVariant.stock} available)` : 'Currently Out of Stock'}
+                <span className={!product.isSoldout && selectedVariant.stock > 0 ? 'text-green-600 font-semibold' : 'text-[#ff675d] font-semibold'}>
+                  {!product.isSoldout && selectedVariant.stock > 0 ? `In Stock (${selectedVariant.stock} available)` : 'Currently Out of Stock'}
                 </span>
               </div>
             </div>
@@ -469,7 +469,7 @@ export const ProductDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={selectedVariant.stock === 0}
+                disabled={product.isSoldout || selectedVariant.stock === 0}
                 className="flex-1 bg-black hover:bg-[#7a49a6] text-white py-3 px-6 text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {addedNotice ? (

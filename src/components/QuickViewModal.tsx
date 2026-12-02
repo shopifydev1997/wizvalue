@@ -160,7 +160,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={product.isSoldout}
+                disabled={product.isSoldout || selectedVariant.stock <= 0}
                 className="flex-1 bg-black hover:bg-[#7a49a6] text-white py-2.5 px-4 text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {added ? (
@@ -171,7 +171,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose
                 ) : (
                   <>
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Add to Cart</span>
+                    <span>{product.isSoldout || selectedVariant.stock <= 0 ? 'Sold Out' : 'Add to Cart'}</span>
                   </>
                 )}
               </button>

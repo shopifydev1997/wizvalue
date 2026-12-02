@@ -1,15 +1,128 @@
-import { Product, Category, Coupon, Freebie, GeneralSettings, BlogPost } from '../types';
+import { Product, Category, Coupon, Freebie, GeneralSettings, BlogPost, CategoryFilterConfig } from '../types';
 
 export const DEFAULT_PACKAGING_PRESETS: string[] = [
   '500 ml Bottle',
-  '750 ml Bottle',
+  '500ml Bottle',
+  '750ml Bottle',
   '1 Litre Pouch',
   '1 Litre Bottle',
   '2 Litre Pouch',
+  '2ml Pouch',
   '5 Litre Can',
-  '80 Pulls Pack',
-  'Pack of 4 Boxes'
+  '25 Pulls',
+  'Single Wipe',
+  'Pack of 4',
+  '60 Pulls',
+  '100 Pulls',
+  '200 Pulls',
+  '300 Pulls'
 ];
+
+export const DEFAULT_FRAGRANCE_OPTIONS: string[] = [
+  'Active Lemon',
+  'Blossom',
+  'Lavender',
+  'Creme',
+  'Orange',
+  'Cherry',
+  'Everyday Hygiene',
+  'Green Apple',
+  'Peach',
+  'Lemon & Mint',
+  'Cucumber & Aloe Vera',
+  'French Lavender',
+  'Charcoal',
+  'Lemon Fresh',
+  'Active Aqua',
+  'Aroma',
+  'Paradise Lily',
+  'Tropical Spa',
+  'Sandal Clear',
+  'Total Moisture',
+  'Rose',
+  'Ocean Breeze'
+];
+
+export const DEFAULT_CATEGORY_FILTERS: Record<string, CategoryFilterConfig> = {
+  handwash: {
+    slug: 'handwash',
+    categoryName: 'Handwash',
+    packagingSizes: ['500 ml Bottle', '1 Litre Pouch', '1 Litre Bottle', '5 Litre Can'],
+    fragrances: [
+      'Active Lemon',
+      'Blossom',
+      'Lavender',
+      'Creme',
+      'Orange',
+      'Cherry',
+      'Everyday Hygiene',
+      'Green Apple',
+      'Peach'
+    ]
+  },
+  'hand-sanitizer': {
+    slug: 'hand-sanitizer',
+    categoryName: 'Hand Sanitizer',
+    packagingSizes: ['500ml Bottle', '2ml Pouch', '5 Litre Can'],
+    fragrances: []
+  },
+  'wet-wipes': {
+    slug: 'wet-wipes',
+    categoryName: 'Wet Wipes',
+    packagingSizes: ['25 Pulls', 'Single Wipe'],
+    fragrances: ['Lemon & Mint', 'Cucumber & Aloe Vera', 'French Lavender', 'Charcoal']
+  },
+  bodywash: {
+    slug: 'bodywash',
+    categoryName: 'Bodywash',
+    packagingSizes: ['5 Litre Can'],
+    fragrances: [
+      'Lemon Fresh',
+      'Active Aqua',
+      'Aroma',
+      'Paradise Lily',
+      'Tropical Spa',
+      'Sandal Clear',
+      'Total Moisture'
+    ]
+  },
+  'floor-cleaner': {
+    slug: 'floor-cleaner',
+    categoryName: 'Floor Cleaner',
+    packagingSizes: ['750ml Bottle', '1 Litre Pouch', '5 Litre Can'],
+    fragrances: ['Lemon Fresh', 'Rose']
+  },
+  dishwash: {
+    slug: 'dishwash',
+    categoryName: 'Dish Cleaner',
+    packagingSizes: ['750ml Bottle', '1 Litre Pouch', '5 Litre Can'],
+    fragrances: ['Active Lemon']
+  },
+  'glass-cleaner': {
+    slug: 'glass-cleaner',
+    categoryName: 'Glass Cleaner',
+    packagingSizes: ['750ml Bottle', '1 Litre Pouch', '5 Litre Can'],
+    fragrances: ['Ocean Breeze']
+  },
+  'toilet-cleaner': {
+    slug: 'toilet-cleaner',
+    categoryName: 'Toilet Cleaner',
+    packagingSizes: ['1 Litre Pouch', '5 Litre Can'],
+    fragrances: []
+  },
+  'laundry-detergent': {
+    slug: 'laundry-detergent',
+    categoryName: 'Laundry Detergent',
+    packagingSizes: ['1 Litre Pouch', '2 Litre Pouch', '5 Litre Can'],
+    fragrances: []
+  },
+  'paper-products': {
+    slug: 'paper-products',
+    categoryName: 'Paper Products',
+    packagingSizes: ['Pack of 4', '60 Pulls', '100 Pulls', '200 Pulls', '300 Pulls'],
+    fragrances: []
+  }
+};
 
 export const INITIAL_SETTINGS: GeneralSettings = {
   websiteName: 'WiZ Home Hygiene & Personal Care',
@@ -38,7 +151,7 @@ export const INITIAL_SETTINGS: GeneralSettings = {
       title: 'Wet Wipes',
       subtitle: 'Lorem ipsum is standard placeholder text used in design, publishing',
       imageUrl: '/assets/aistudio/WiZ-H-Banner01.jpg',
-      thumbnailUrl: '/assets/banner-wet-wipes-thumb.jpg',
+      thumbnailUrl: '/assets/products/Orange Aloe Vera Wipes Product Shot.png',
       buttonText: 'EXPLORE PRODUCTS',
       buttonLink: '/category/wet-wipes',
       nextLabel: 'Pure Skin Science',
@@ -50,7 +163,7 @@ export const INITIAL_SETTINGS: GeneralSettings = {
       title: 'Pure Skin Science',
       subtitle: 'Carefully crafted ingredients that nourish deeply and support healthy skin balance.',
       imageUrl: '/assets/aistudio/WiZ-H-Banner03.jpg',
-      thumbnailUrl: '/assets/products/Fresh Lemon Dishwashing Refill Pouch.png',
+      thumbnailUrl: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png',
       buttonText: 'EXPLORE PRODUCTS',
       buttonLink: '/category/personal-care',
       nextLabel: 'Our Most Loved Essentials',
@@ -141,7 +254,9 @@ export const INITIAL_SETTINGS: GeneralSettings = {
   facebookUrl: 'https://facebook.com/wizhygiene',
   instagramUrl: 'https://instagram.com/wizhygiene',
   linkedinUrl: 'https://linkedin.com/company/gulshan-cosmetics-wiz',
-  packagingPresets: DEFAULT_PACKAGING_PRESETS
+  packagingPresets: DEFAULT_PACKAGING_PRESETS,
+  fragrancePresets: DEFAULT_FRAGRANCE_OPTIONS,
+  categoryFilters: DEFAULT_CATEGORY_FILTERS
 };
 
 export const INITIAL_CATEGORIES: Category[] = [
@@ -279,9 +394,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     regularPrice: 125,
     sellingPrice: 99,
     discountPercent: 25,
-    packagingSize: '80 Pulls Pack',
-    fragrance: 'Aloe Vera & Chamomile',
-    fragrances: ['Aloe Vera & Chamomile', 'Unscented Natural'],
+    packagingSize: '25 Pulls',
+    fragrance: 'Lemon & Mint',
+    fragrances: ['Lemon & Mint', 'Cucumber & Aloe Vera', 'French Lavender', 'Charcoal'],
     stock: 250,
     isFeatured: true,
     isBestseller: true,
@@ -289,40 +404,30 @@ export const INITIAL_PRODUCTS: Product[] = [
     amazonUrl: 'https://www.amazon.in/s?k=wiz+wet+wipes',
     zeptoUrl: 'https://www.zeptonow.com/search?q=wiz%20wipes',
     blinkitUrl: 'https://blinkit.com/s/?q=wiz%20wipes',
-    seoTitle: 'WiZ Gentle Wet Wipes (80 Pulls) - Buy Online India | WiZ Hygiene',
-    seoDescription: 'Buy WiZ Gentle Cleansing Wet Wipes with Aloe Vera & Chamomile online at best price in India. Instant WhatsApp order, fast shipping.',
+    seoTitle: 'WiZ Gentle Wet Wipes (25 Pulls & Single Wipe) - Buy Online India | WiZ Hygiene',
+    seoDescription: 'Buy WiZ Gentle Cleansing Wet Wipes in 25 Pulls and Single Wipe online at best price in India. Instant WhatsApp order, fast shipping.',
     published: true,
     rating: 4.8,
     reviewsCount: 142,
     variants: [
       {
-        id: 'var-ww-single',
-        name: 'Single Pack (80 Pulls)',
-        sku: 'WIZ-WW-080',
+        id: 'var-ww-25pulls',
+        name: '25 Pulls Pack',
+        sku: 'WIZ-WW-025',
         regularPrice: 125,
         sellingPrice: 99,
-        stock: 120,
-        packagingSize: '80 Pulls Pack',
+        stock: 150,
+        packagingSize: '25 Pulls',
         image: '/assets/products/Orange Wet Wipes.jpg'
       },
       {
-        id: 'var-ww-pack2',
-        name: 'Value Pack of 2 (160 Pulls)',
-        sku: 'WIZ-WW-160',
-        regularPrice: 250,
-        sellingPrice: 189,
-        stock: 80,
-        packagingSize: 'Pack of 2',
-        image: '/assets/products/Orange Wet Wipes.jpg'
-      },
-      {
-        id: 'var-ww-pack4',
-        name: 'Mega Saver Pack of 4 (320 Pulls)',
-        sku: 'WIZ-WW-320',
-        regularPrice: 500,
-        sellingPrice: 350,
-        stock: 50,
-        packagingSize: 'Pack of 4',
+        id: 'var-ww-single-wipe',
+        name: 'Single Wipe Sachet',
+        sku: 'WIZ-WW-001',
+        regularPrice: 15,
+        sellingPrice: 10,
+        stock: 200,
+        packagingSize: 'Single Wipe',
         image: '/assets/products/Orange Wet Wipes.jpg'
       }
     ]
@@ -356,8 +461,18 @@ export const INITIAL_PRODUCTS: Product[] = [
     sellingPrice: 99,
     discountPercent: 21,
     packagingSize: '500 ml Bottle',
-    fragrance: 'Neem & Aloe Vera',
-    fragrances: ['Neem & Aloe Vera', 'Citrus Lemon', 'Lavender'],
+    fragrance: 'Active Lemon',
+    fragrances: [
+      'Active Lemon',
+      'Blossom',
+      'Lavender',
+      'Creme',
+      'Orange',
+      'Cherry',
+      'Everyday Hygiene',
+      'Green Apple',
+      'Peach'
+    ],
     stock: 250,
     isFeatured: true,
     isBestseller: true,
@@ -438,9 +553,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     regularPrice: 150,
     sellingPrice: 93,
     discountPercent: 38,
-    packagingSize: '750 ml Bottle',
+    packagingSize: '750ml Bottle',
     fragrance: 'Active Lemon',
-    fragrances: ['Active Lemon', 'Green Apple'],
+    fragrances: ['Active Lemon'],
     stock: 210,
     isFeatured: true,
     isBestseller: true,
@@ -456,17 +571,17 @@ export const INITIAL_PRODUCTS: Product[] = [
     variants: [
       {
         id: 'var-dw-750',
-        name: '750 ml Bottle',
+        name: '750ml Bottle',
         sku: 'WIZ-DW-750',
         regularPrice: 150,
         sellingPrice: 93,
         stock: 120,
-        packagingSize: '750 ml Bottle',
+        packagingSize: '750ml Bottle',
         image: '/assets/products/household-dishwash-750.jpg'
       },
       {
         id: 'var-dw-1l',
-        name: '1 Litre Refill Pouch',
+        name: '1 Litre Pouch',
         sku: 'WIZ-DW-1L',
         regularPrice: 180,
         sellingPrice: 129,
@@ -476,7 +591,7 @@ export const INITIAL_PRODUCTS: Product[] = [
       },
       {
         id: 'var-dw-5l',
-        name: '5 Litre Commercial Can',
+        name: '5 Litre Can',
         sku: 'WIZ-DW-5L',
         regularPrice: 599,
         sellingPrice: 449,
@@ -512,8 +627,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     sellingPrice: 99,
     discountPercent: 38,
     packagingSize: '1 Litre Pouch',
-    fragrance: 'Lavender Blossom',
-    fragrances: ['Lavender Blossom', 'Citrus Lemon', 'Pine Fresh'],
+    fragrance: 'Lemon Fresh',
+    fragrances: ['Lemon Fresh', 'Rose'],
     stock: 190,
     isFeatured: true,
     isBestseller: true,
@@ -522,24 +637,24 @@ export const INITIAL_PRODUCTS: Product[] = [
     zeptoUrl: 'https://www.zeptonow.com/search?q=wiz%20floor%20cleaner',
     blinkitUrl: 'https://blinkit.com/s/?q=wiz%20floor%20cleaner',
     seoTitle: 'WiZ Lavender Floor Cleaner 750ml, 1L & 5L | WiZ Hygiene',
-    seoDescription: 'Buy WiZ Disinfectant Floor Cleaner with Lavender aroma. Kills 99.9% germs, marble-safe. WhatsApp ordering available.',
+    seoDescription: 'Buy WiZ Disinfectant Floor Cleaner with Lemon Fresh & Rose aroma. Kills 99.9% germs, marble-safe. WhatsApp ordering available.',
     published: true,
     rating: 4.8,
     reviewsCount: 114,
     variants: [
       {
         id: 'var-fc-750',
-        name: '750 ml Bottle',
+        name: '750ml Bottle',
         sku: 'WIZ-FC-750',
         regularPrice: 150,
         sellingPrice: 93,
         stock: 75,
-        packagingSize: '750 ml Bottle',
+        packagingSize: '750ml Bottle',
         image: '/assets/products/household-floor-cleaner-750.jpg'
       },
       {
         id: 'var-fc-1l',
-        name: '1 Litre Refill Pouch',
+        name: '1 Litre Pouch',
         sku: 'WIZ-FC-1L',
         regularPrice: 160,
         sellingPrice: 99,
@@ -587,9 +702,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     regularPrice: 200,
     sellingPrice: 159,
     discountPercent: 21,
-    packagingSize: '1 Litre Top Load & Front Load Pouch',
-    fragrance: 'Fresh Linen',
-    fragrances: ['Fresh Linen', 'Lavender Breeze'],
+    packagingSize: '1 Litre Pouch',
+    fragrance: '',
+    fragrances: [],
     stock: 160,
     isFeatured: true,
     isBestseller: true,
@@ -610,7 +725,7 @@ export const INITIAL_PRODUCTS: Product[] = [
         regularPrice: 200,
         sellingPrice: 159,
         stock: 50,
-        packagingSize: '1 Litre Top Load & Front Load Pouch',
+        packagingSize: '1 Litre Pouch',
         image: '/assets/products/WiZ Liquid Matic Fresh Laundry Refill.png'
       },
       {
@@ -620,7 +735,7 @@ export const INITIAL_PRODUCTS: Product[] = [
         regularPrice: 250,
         sellingPrice: 199,
         stock: 35,
-        packagingSize: '2 Litre Top Load Pouch',
+        packagingSize: '2 Litre Pouch',
         image: '/assets/products/Top Load - Liquid Matic 2L.jpg'
       },
       {
@@ -630,7 +745,7 @@ export const INITIAL_PRODUCTS: Product[] = [
         regularPrice: 275,
         sellingPrice: 219,
         stock: 30,
-        packagingSize: '2 Litre Front Load Pouch',
+        packagingSize: '2 Litre Pouch',
         image: '/assets/products/LiquidMatic-M1.jpg'
       },
       {
@@ -640,7 +755,7 @@ export const INITIAL_PRODUCTS: Product[] = [
         regularPrice: 999,
         sellingPrice: 799,
         stock: 25,
-        packagingSize: '5 Litre Can Top Load',
+        packagingSize: '5 Litre Can',
         image: '/assets/products/5L-TL-mockup.webp'
       },
       {
@@ -650,7 +765,7 @@ export const INITIAL_PRODUCTS: Product[] = [
         regularPrice: 1050,
         sellingPrice: 849,
         stock: 20,
-        packagingSize: '5 Litre Can Front Load',
+        packagingSize: '5 Litre Can',
         image: '/assets/products/LiquidMatic-M2.jpg'
       }
     ]
@@ -680,9 +795,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     regularPrice: 165,
     sellingPrice: 96,
     discountPercent: 42,
-    packagingSize: '500 ml Bottle',
-    fragrance: 'Unscented Natural',
-    fragrances: ['Unscented Natural', 'Lemon Fresh'],
+    packagingSize: '500ml Bottle',
+    fragrance: '',
+    fragrances: [],
     stock: 110,
     isFeatured: false,
     isBestseller: true,
@@ -690,8 +805,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     amazonUrl: 'https://www.amazon.in/s?k=wiz+hand+sanitizer',
     zeptoUrl: 'https://www.zeptonow.com/search?q=wiz%20sanitizer',
     blinkitUrl: 'https://blinkit.com/s/?q=wiz%20sanitizer',
-    seoTitle: 'WiZ Hand Sanitizer 70% IPA 2ml Pack, 500ml & 5L | WiZ Care',
-    seoDescription: 'Order WiZ 70% Alcohol Hand Sanitizer online in India. 2ml sachet pack of 500, 500ml bottle, and bulk 5L cans available.',
+    seoTitle: 'WiZ Hand Sanitizer 70% IPA 2ml Pouch, 500ml & 5L | WiZ Care',
+    seoDescription: 'Order WiZ 70% Alcohol Hand Sanitizer online in India. 2ml Pouch, 500ml Bottle, and bulk 5L cans available.',
     published: true,
     rating: 4.9,
     reviewsCount: 54,
@@ -703,17 +818,17 @@ export const INITIAL_PRODUCTS: Product[] = [
         regularPrice: 500,
         sellingPrice: 399,
         stock: 45,
-        packagingSize: '2ml Pouch pack of 500',
+        packagingSize: '2ml Pouch',
         image: '/assets/products/Sanitizer.jpg'
       },
       {
         id: 'var-hs-500',
-        name: '500 ml Bottle',
+        name: '500ml Bottle',
         sku: 'WIZ-HS-500',
         regularPrice: 165,
         sellingPrice: 96,
         stock: 35,
-        packagingSize: '500 ml Bottle',
+        packagingSize: '500ml Bottle',
         image: '/assets/products/Fresh Mint Hand Sanitizer Still Life.png'
       },
       {
@@ -753,8 +868,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     sellingPrice: 93,
     discountPercent: 38,
     packagingSize: '1 Litre Pouch',
-    fragrance: 'Power Pine',
-    fragrances: ['Power Pine', 'Ocean Breeze'],
+    fragrance: '',
+    fragrances: [],
     stock: 140,
     isFeatured: false,
     isBestseller: true,
@@ -882,12 +997,20 @@ export const INITIAL_PRODUCTS: Product[] = [
     images: [
       '/assets/products/Lemon Bodywash 5L.jpg'
     ],
-    regularPrice: 220,
-    sellingPrice: 199,
-    discountPercent: 10,
-    packagingSize: '500 ml Bottle',
-    fragrance: 'Lavender & Tea Tree',
-    fragrances: ['Lavender & Tea Tree', 'Citrus Burst', 'Rose Blossom'],
+    regularPrice: 1199,
+    sellingPrice: 899,
+    discountPercent: 25,
+    packagingSize: '5 Litre Can',
+    fragrance: 'Lemon Fresh',
+    fragrances: [
+      'Lemon Fresh',
+      'Active Aqua',
+      'Aroma',
+      'Paradise Lily',
+      'Tropical Spa',
+      'Sandal Clear',
+      'Total Moisture'
+    ],
     stock: 85,
     isFeatured: true,
     isBestseller: true,
@@ -895,39 +1018,19 @@ export const INITIAL_PRODUCTS: Product[] = [
     amazonUrl: 'https://www.amazon.in/s?k=wiz+bodywash',
     zeptoUrl: 'https://www.zeptonow.com/search?q=wiz%20bodywash',
     blinkitUrl: 'https://blinkit.com/s/?q=wiz%20bodywash',
-    seoTitle: 'WiZ Aloe Vera & Vitamin E Bodywash | WiZ Hygiene',
-    seoDescription: 'Buy WiZ Deep Hydrating Bodywash with Aloe Vera & Vitamin E. Cleanse and nourish skin with WiZ Personal Care.',
+    seoTitle: 'WiZ Bodywash 5 Litre Can | WiZ Hygiene',
+    seoDescription: 'Buy WiZ Deep Hydrating Bodywash 5 Litre Can in Lemon Fresh, Active Aqua, Aroma, Paradise Lily, Tropical Spa, Sandal Clear & Total Moisture.',
     published: true,
     rating: 4.9,
     reviewsCount: 92,
     variants: [
       {
-        id: 'var-bw-250',
-        name: '250 ml Bottle',
-        sku: 'WIZ-BW-250',
-        regularPrice: 150,
-        sellingPrice: 129,
-        stock: 45,
-        packagingSize: '250 ml Bottle',
-        image: '/assets/products/Lemon Bodywash 5L.jpg'
-      },
-      {
-        id: 'var-bw-500',
-        name: '500 ml Pump Bottle',
-        sku: 'WIZ-BW-500',
-        regularPrice: 220,
-        sellingPrice: 199,
-        stock: 30,
-        packagingSize: '500 ml Bottle',
-        image: '/assets/products/Lemon Bodywash 5L.jpg'
-      },
-      {
         id: 'var-bw-5l',
-        name: '5 Litre Bulk Can',
+        name: '5 Litre Can',
         sku: 'WIZ-BW-5L',
         regularPrice: 1199,
         sellingPrice: 899,
-        stock: 10,
+        stock: 85,
         packagingSize: '5 Litre Can',
         image: '/assets/products/Lemon Bodywash 5L.jpg'
       }
@@ -957,9 +1060,9 @@ export const INITIAL_PRODUCTS: Product[] = [
     regularPrice: 125,
     sellingPrice: 99,
     discountPercent: 21,
-    packagingSize: 'Pack of 4 Boxes (100 pulls/box)',
-    fragrance: 'Unscented Pure',
-    fragrances: ['Unscented Pure'],
+    packagingSize: 'Pack of 4',
+    fragrance: '',
+    fragrances: [],
     stock: 110,
     isFeatured: true,
     isBestseller: false,
@@ -967,30 +1070,60 @@ export const INITIAL_PRODUCTS: Product[] = [
     amazonUrl: 'https://www.amazon.in/s?k=wiz+facial+tissues',
     zeptoUrl: 'https://www.zeptonow.com/search?q=wiz%20tissue',
     blinkitUrl: 'https://blinkit.com/s/?q=wiz%20tissue',
-    seoTitle: 'WiZ 2-Ply Soft Facial Tissues Pack of 4 | WiZ Hygiene',
-    seoDescription: 'Buy WiZ Soft 2-Ply Facial Tissues in value pack of 4. 100% virgin pulp, soft and absorbent. WhatsApp order online.',
+    seoTitle: 'WiZ 2-Ply Soft Facial Tissues Pack of 4 & Pulls | WiZ Hygiene',
+    seoDescription: 'Buy WiZ Soft 2-Ply Facial Tissues in Pack of 4, 60 Pulls, 100 Pulls, 200 Pulls & 300 Pulls. 100% virgin pulp.',
     published: true,
     rating: 4.7,
     reviewsCount: 48,
     variants: [
       {
         id: 'var-ft-p4',
-        name: 'Pack of 4 Boxes (400 Sheets)',
+        name: 'Pack of 4 Boxes',
         sku: 'WIZ-FT-004',
         regularPrice: 125,
         sellingPrice: 99,
         stock: 70,
-        packagingSize: 'Pack of 4 Boxes',
+        packagingSize: 'Pack of 4',
         image: '/assets/products/Mint-Paper-Products.jpg'
       },
       {
-        id: 'var-ft-p8',
-        name: 'Mega Pack of 8 Boxes (800 Sheets)',
-        sku: 'WIZ-FT-008',
-        regularPrice: 250,
-        sellingPrice: 189,
+        id: 'var-ft-60',
+        name: '60 Pulls Box',
+        sku: 'WIZ-FT-060',
+        regularPrice: 60,
+        sellingPrice: 49,
+        stock: 50,
+        packagingSize: '60 Pulls',
+        image: '/assets/products/Mint-Paper-Products.jpg'
+      },
+      {
+        id: 'var-ft-100',
+        name: '100 Pulls Box',
+        sku: 'WIZ-FT-100',
+        regularPrice: 85,
+        sellingPrice: 69,
+        stock: 50,
+        packagingSize: '100 Pulls',
+        image: '/assets/products/Mint-Paper-Products.jpg'
+      },
+      {
+        id: 'var-ft-200',
+        name: '200 Pulls Box',
+        sku: 'WIZ-FT-200',
+        regularPrice: 145,
+        sellingPrice: 115,
         stock: 40,
-        packagingSize: 'Pack of 8 Boxes',
+        packagingSize: '200 Pulls',
+        image: '/assets/products/Mint-Paper-Products.jpg'
+      },
+      {
+        id: 'var-ft-300',
+        name: '300 Pulls Jumbo Box',
+        sku: 'WIZ-FT-300',
+        regularPrice: 199,
+        sellingPrice: 159,
+        stock: 30,
+        packagingSize: '300 Pulls',
         image: '/assets/products/Mint-Paper-Products.jpg'
       }
     ]

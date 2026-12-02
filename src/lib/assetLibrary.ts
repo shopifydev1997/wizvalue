@@ -20,6 +20,7 @@ export const FALLBACK_PUBLIC_ASSETS: PublicAssetItem[] = [
   { path: '/assets/products/lemon-handwash-footer.jpg', name: 'Lemon Handwash Footer Image', category: 'Handwash' },
 
   // Wet Wipes
+  { path: '/assets/products/Orange Aloe Vera Wipes Product Shot.png', name: 'Orange Aloe Vera Wipes Product Shot', category: 'Wet Wipes' },
   { path: '/assets/products/Orange Wet Wipes.jpg', name: 'WiZ Orange Wet Wipes (80 Pulls)', category: 'Wet Wipes' },
   { path: '/assets/products/Fresh Lemon Mint Wet Wipes-1.png', name: 'Fresh Lemon Mint Wet Wipes', category: 'Wet Wipes' },
   { path: '/assets/products/Fresh Orange & Aloe Wet Wipes.png', name: 'Fresh Orange & Aloe Wet Wipes', category: 'Wet Wipes' },
@@ -41,6 +42,7 @@ export const FALLBACK_PUBLIC_ASSETS: PublicAssetItem[] = [
   { path: '/assets/products/top-pick-bodywash.jpg', name: 'Top Pick Bodywash', category: 'Bodywash' },
 
   // Dishwash
+  { path: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png', name: 'Wiz Cleen Lemon Dish Wash Pouch', category: 'Dishwash' },
   { path: '/assets/products/1L Dish Wash Pouch.jpg', name: 'WiZ 1L Dishwash Gel Pouch', category: 'Dishwash' },
   { path: '/assets/products/Lemon Fresh Dish Wash Refill Pouch-1.png', name: 'Lemon Fresh Dishwash Refill Pouch', category: 'Dishwash' },
   { path: '/assets/products/pouch-dishwash-lemon-1l.jpg', name: 'Lemon Active Dishwash Pouch 1L', category: 'Dishwash' },

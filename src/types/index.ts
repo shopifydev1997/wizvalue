@@ -41,6 +41,7 @@ export interface Product {
   published: boolean;
   rating?: number;
   reviewsCount?: number;
+  filterSchemaVersion?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -205,7 +206,16 @@ export interface GeneralSettings {
   instagramUrl?: string;
   linkedinUrl?: string;
   packagingPresets?: string[];
+  fragrancePresets?: string[];
+  categoryFilters?: Record<string, CategoryFilterConfig>;
   updatedAt?: string;
+}
+
+export interface CategoryFilterConfig {
+  slug: string;
+  categoryName: string;
+  packagingSizes: string[];
+  fragrances: string[];
 }
 
 export interface AnalyticsEvent {

@@ -4,33 +4,136 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>WiZ Home Hygiene &amp; Personal Care</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 40px 20px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 80vh;
+        background-color: #fafafa;
+        color: #1f2937;
+        text-align: center;
+      }
+      .card {
+        background: #ffffff;
+        padding: 32px;
+        border: 1px solid #e5e7eb;
+        max-width: 420px;
+        width: 100%;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+      }
+      .spinner {
+        width: 32px;
+        height: 32px;
+        border: 3px solid #f3e8ff;
+        border-top-color: #7a49a6;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        margin: 0 auto 16px;
+      }
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+        font-weight: 700;
+        color: #111827;
+      }
+      p {
+        margin: 0;
+        font-size: 14px;
+        color: #4b5563;
+        line-height: 1.5;
+      }
+      .btn {
+        display: inline-block;
+        margin-top: 20px;
+        padding: 10px 20px;
+        background: #7a49a6;
+        color: #ffffff;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+      }
+    </style>
     <script>
       // Single Page App redirect for GitHub Pages (root branch fallback -> dist-static)
       (function() {
-        var path = window.location.pathname;
+        var loc = window.location;
+        var path = loc.pathname || '/';
         var segments = path.split('/').filter(Boolean);
         var distIdx = segments.indexOf('dist-static');
 
+        var isGH = loc.hostname.endsWith('github.io');
+        var repo = isGH && segments.length > 0 && segments[0] !== 'dist-static' ? '/' + segments[0] : '';
+        var distBase = distIdx !== -1
+          ? '/' + segments.slice(0, distIdx + 1).join('/')
+          : repo + '/dist-static';
+
+        var subpath = '';
         if (distIdx !== -1) {
-          var distBase = '/' + segments.slice(0, distIdx + 1).join('/');
-          var distSub = segments.slice(distIdx + 1).join('/');
-          window.location.replace(distBase + '/#/' + distSub);
-          return;
+          subpath = segments.slice(distIdx + 1).join('/');
+        } else {
+          subpath = isGH ? segments.slice(1).join('/') : segments.join('/');
         }
 
-        var isGH = window.location.hostname.endsWith('github.io');
-        var repo = isGH && segments.length > 0 ? '/' + segments[0] : '';
-        var subpath = isGH ? segments.slice(1).join('/') : segments.join('/');
-
-        if (subpath === 'docs' || subpath.startsWith('docs/') || subpath === '404' || subpath === '404.html') {
+        if (subpath === 'docs' || subpath.indexOf('docs/') === 0 || subpath === '404' || subpath === '404.html' || subpath === 'index.html') {
           subpath = '';
         }
 
-        window.location.replace(repo + '/dist-static/#/' + subpath);
+        var existingHash = loc.hash && loc.hash.length > 1 ? loc.hash : '';
+        var targetHash = existingHash || ('#/' + subpath);
+        var targetUrl = distBase + '/' + targetHash;
+        var normalizedCurrent = path.replace(/\/+$/, '') + '/' + (loc.hash || '#/');
+
+        // Prevent infinite redirect loop if /dist-static/index.html itself is unavailable
+        if (distIdx !== -1 && !subpath) {
+          fetch(distBase + '/index.html', { method: 'HEAD', cache: 'no-store' })
+            .then(function(res) {
+              if (res.ok) {
+                window.location.replace(distBase + '/index.html' + targetHash);
+              } else {
+                var msg = document.getElementById('wiz-redirect-msg');
+                var link = document.getElementById('wiz-home-link');
+                var spinner = document.getElementById('wiz-spinner');
+                if (spinner) spinner.style.display = 'none';
+                if (msg) msg.textContent = 'The static build is updating. Please refresh or return to the homepage.';
+                if (link) {
+                  link.href = (repo || '') + '/';
+                  link.style.display = 'inline-block';
+                }
+              }
+            })
+            .catch(function() {
+              var msg = document.getElementById('wiz-redirect-msg');
+              var link = document.getElementById('wiz-home-link');
+              var spinner = document.getElementById('wiz-spinner');
+              if (spinner) spinner.style.display = 'none';
+              if (msg) msg.textContent = 'Unable to load the store right now. Please try returning to the homepage.';
+              if (link) {
+                link.href = (repo || '') + '/';
+                link.style.display = 'inline-block';
+              }
+            });
+          return;
+        }
+
+        if (normalizedCurrent !== targetUrl) {
+          window.location.replace(targetUrl);
+        }
       })();
     </script>
   </head>
   <body>
-    <p>Redirecting to WiZ Hygiene Store...</p>
+    <div class="card">
+      <div id="wiz-spinner" class="spinner"></div>
+      <h1>WiZ Home Hygiene &amp; Personal Care</h1>
+      <p id="wiz-redirect-msg">Loading WiZ Hygiene Store...</p>
+      <a id="wiz-home-link" class="btn" href="/" style="display: none;">Go to Store Homepage</a>
+    </div>
   </body>
 </html>

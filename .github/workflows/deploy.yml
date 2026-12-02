@@ -44,7 +44,7 @@ jobs:
           enablement: true
 
       - name: Build Production Website
-        run: npm run build
+        run: npx vite build
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
 

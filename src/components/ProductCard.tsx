@@ -42,10 +42,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const displaySellingPrice = preferredVariant ? preferredVariant.sellingPrice : product.sellingPrice;
   const displayRegularPrice = preferredVariant ? preferredVariant.regularPrice : product.regularPrice;
+  const isOutOfStock = Boolean(
+    product.isSoldout ||
+      (preferredVariant ? preferredVariant.stock <= 0 : product.stock <= 0)
+  );
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isOutOfStock) return;
     addToCart({
       productId: product.id,
       productName: product.name,
@@ -97,7 +102,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   {product.discountPercent}% OFF
                 </span>
               )}
-              {product.isSoldout && (
+              {isOutOfStock && (
                 <span
                   className="bg-black text-white text-[11px] font-semibold px-3.5 py-1 shadow-xs tracking-wide rounded-full"
                   style={{ borderRadius: '9999px' }}
@@ -109,7 +114,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Add to Bag Button on Hover */}
             <div className="absolute inset-x-3 bottom-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
-              {product.isSoldout ? (
+              {isOutOfStock ? (
                 <button
                   disabled
                   className="w-full bg-gray-200 text-gray-500 py-2 px-3 text-xs font-semibold uppercase tracking-wider cursor-not-allowed text-center shadow-md"

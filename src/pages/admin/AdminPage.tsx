@@ -25,7 +25,8 @@ import {
   ChevronRight,
   Sparkles,
   FolderOpen,
-  Image as ImageIcon
+  Image as ImageIcon,
+  X
 } from 'lucide-react';
 import {
   getProducts,
@@ -35,6 +36,7 @@ import {
   saveCategory,
   deleteCategory,
   getOrders,
+  createOrderEnquiry,
   updateOrderStatus,
   getBulkEnquiries,
   updateBulkEnquiryStatus,
@@ -48,13 +50,26 @@ import {
   saveGeneralSettings,
   getAnalyticsEvents,
   seedInitialDataIfEmpty,
-  DEFAULT_FRAGRANCE_PRESETS,
   extractProductFragrances,
-  normalizePackagingSize
+  normalizePackagingSize,
+  getCategoryFilterConfig,
+  mergeCategoryFilters,
+  resolveCategorySlug
 } from '../../lib/storeService';
 import { normalizeAssetPath, resolveAssetUrl } from '../../lib/imageAsset';
-import { Product, Category, OrderEnquiry, BulkEnquiry, Coupon, Freebie, GeneralSettings, AnalyticsEvent, HeaderBanner, MegaMenuHighlight } from '../../types';
-import { DEFAULT_PACKAGING_PRESETS } from '../../lib/initialData';
+import {
+  Product,
+  Category,
+  CartItem,
+  OrderEnquiry,
+  BulkEnquiry,
+  Coupon,
+  Freebie,
+  GeneralSettings,
+  AnalyticsEvent,
+  HeaderBanner,
+  MegaMenuHighlight
+} from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useSEO } from '../../hooks/useSEO';
 import { Link } from 'react-router-dom';
@@ -101,11 +116,23 @@ export const AdminPage: React.FC = () => {
   const [fragrancesInput, setFragrancesInput] = useState('');
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
 
+  // Backend Category Filter Management state
+  const [selectedFilterCatSlug, setSelectedFilterCatSlug] = useState<string>('handwash');
+  const [newFilterSizeInput, setNewFilterSizeInput] = useState('');
+  const [newFilterFragInput, setNewFilterFragInput] = useState('');
+  const [modalNewSizeInput, setModalNewSizeInput] = useState('');
+  const [modalNewFragInput, setModalNewFragInput] = useState('');
+  const [showFilterManager, setShowFilterManager] = useState(true);
+
   useEffect(() => {
     if (editingProduct) {
       setFragrancesInput((editingProduct.fragrances || []).join(', '));
+      setModalNewSizeInput('');
+      setModalNewFragInput('');
     } else {
       setFragrancesInput('');
+      setModalNewSizeInput('');
+      setModalNewFragInput('');
     }
   }, [editingProduct?.id]);
   const [editingBanner, setEditingBanner] = useState<HeaderBanner | null>(null);
@@ -121,9 +148,22 @@ export const AdminPage: React.FC = () => {
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [isSavingCoupon, setIsSavingCoupon] = useState(false);
 
-  // Orders search & filter
+  // Orders search & filter & manual order creation
   const [orderSearch, setOrderSearch] = useState('');
+  const [orderDateFilter, setOrderDateFilter] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const [newOrderCustomerName, setNewOrderCustomerName] = useState('');
+  const [newOrderCustomerPhone, setNewOrderCustomerPhone] = useState('');
+  const [newOrderCity, setNewOrderCity] = useState('');
+  const [newOrderNotes, setNewOrderNotes] = useState('');
+  const [newOrderDiscount, setNewOrderDiscount] = useState<string>('0');
+  const [newOrderStatus, setNewOrderStatus] = useState<OrderEnquiry['status']>('Confirmed by Admin');
+  const [newOrderSource, setNewOrderSource] = useState<OrderEnquiry['source']>('Direct Enquiry');
+  const [newOrderRows, setNewOrderRows] = useState<
+    Array<{ productId: string; variantId: string; quantity: number }>
+  >([]);
 
   // Storefront Sections Media State
   const [bestsellerBg, setBestsellerBg] = useState<string>(() => {
@@ -327,7 +367,7 @@ export const AdminPage: React.FC = () => {
     try {
       await seedInitialDataIfEmpty();
       const [prods, cats, ords, bulks, coups, frees, sett, evts] = await Promise.all([
-        getProducts(),
+        getProducts(true),
         getCategories(),
         getOrders().catch(() => []),
         getBulkEnquiries().catch(() => []),
@@ -427,7 +467,8 @@ export const AdminPage: React.FC = () => {
   // Statistics
   const totalProducts = products.length;
   const publishedProducts = products.filter((p) => p.published).length;
-  const lowStockCount = products.filter((p) => p.stock <= 20).length;
+  const criticalLowStockProducts = products.filter((p) => Number(p.stock ?? 0) < 5);
+  const lowStockCount = criticalLowStockProducts.length;
   const totalEnquiries = orders.length;
   const totalBulkEnquiries = bulkEnquiries.length;
   const amazonClicks = analyticsEvents.filter((e) => e.eventType === 'amazon_click').length;
@@ -435,16 +476,40 @@ export const AdminPage: React.FC = () => {
   const blinkitClicks = analyticsEvents.filter((e) => e.eventType === 'blinkit_click').length;
   const totalMarketplaceOutbound = amazonClicks + zeptoClicks + blinkitClicks;
 
-  // Filtered Orders
+  // Filtered Orders (by Status, exact Date, and Search bar matching Customer Name, Order #, Date, Phone, or City)
   const filteredOrders = orders.filter((o) => {
     if (orderStatusFilter !== 'all' && o.status !== orderStatusFilter) return false;
+    const isoDate = (o.createdAt || '').split('T')[0];
+    if (orderDateFilter && isoDate !== orderDateFilter) return false;
     if (orderSearch.trim()) {
-      const q = orderSearch.toLowerCase();
+      const q = orderSearch.trim().toLowerCase();
+      const createdDateObj = o.createdAt ? new Date(o.createdAt) : null;
+      const formattedDateStr =
+        createdDateObj && !Number.isNaN(createdDateObj.getTime())
+          ? [
+              isoDate,
+              createdDateObj.toLocaleDateString('en-IN'),
+              createdDateObj.toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+              }),
+              createdDateObj.toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric'
+              })
+            ]
+              .join(' ')
+              .toLowerCase()
+          : isoDate.toLowerCase();
+
       return (
-        o.orderNumber.toLowerCase().includes(q) ||
-        o.customerName.toLowerCase().includes(q) ||
-        o.customerPhone.includes(q) ||
-        o.city.toLowerCase().includes(q)
+        (o.orderNumber || '').toLowerCase().includes(q) ||
+        (o.customerName || '').toLowerCase().includes(q) ||
+        (o.customerPhone || '').toLowerCase().includes(q) ||
+        (o.city || '').toLowerCase().includes(q) ||
+        formattedDateStr.includes(q)
       );
     }
     return true;
@@ -513,29 +578,39 @@ export const AdminPage: React.FC = () => {
         .split(',')
         .map((f) => f.trim())
         .filter(Boolean);
-      const primaryFrag = (editingProduct.fragrance || '').trim();
       const mergedFragrances = extractProductFragrances({
         ...editingProduct,
-        fragrance: primaryFrag,
-        fragrances: parsedFragranceInput.length > 0 ? parsedFragranceInput : editingProduct.fragrances
+        fragrance: parsedFragranceInput.length > 0 ? '' : (editingProduct.fragrance || '').trim(),
+        fragrances: parsedFragranceInput
       });
+      const primaryFrag = (editingProduct.fragrance || '').trim();
+      const resolvedPrimaryFrag =
+        primaryFrag && mergedFragrances.some((f) => f.toLowerCase() === primaryFrag.toLowerCase())
+          ? primaryFrag
+          : mergedFragrances[0] || '';
+
+      const productStock = Math.max(
+        0,
+        Number.isFinite(Number(editingProduct.stock)) ? Math.floor(Number(editingProduct.stock)) : 0
+      );
 
       const sanitizedProduct: Product = {
         ...editingProduct,
         id: editingProduct.id || `prod-${Date.now()}`,
         name: trimmedName,
         slug,
-        category: editingProduct.category || categories[0]?.name || 'Household Cleaners',
+        category: editingProduct.category || categories[0]?.name || 'Handwash',
         regularPrice: Number(editingProduct.regularPrice) || 0,
         sellingPrice: Number(editingProduct.sellingPrice) || 0,
-        stock: Number(editingProduct.stock) || 0,
+        stock: productStock,
         packagingSize: normalizePackagingSize((editingProduct.packagingSize || '').trim(), editingProduct.category),
-        fragrance: primaryFrag || mergedFragrances[0] || '',
+        fragrance: resolvedPrimaryFrag,
         fragrances: mergedFragrances,
         images: cleanImages,
         published: Boolean(editingProduct.published),
         isBestseller: Boolean(editingProduct.isBestseller),
         isSoldout: Boolean(editingProduct.isSoldout),
+        filterSchemaVersion: 2,
         variants:
           Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0
             ? editingProduct.variants.map((v, idx) => ({
@@ -545,7 +620,10 @@ export const AdminPage: React.FC = () => {
                 sku: v.sku || `WIZ-${idx + 1}`,
                 regularPrice: Number(v.regularPrice) || Number(editingProduct.regularPrice) || 0,
                 sellingPrice: Number(v.sellingPrice) || Number(editingProduct.sellingPrice) || 0,
-                stock: Number(v.stock) || 50,
+                stock: Math.max(
+                  0,
+                  Number.isFinite(Number(v.stock)) ? Math.floor(Number(v.stock)) : productStock
+                ),
                 packagingSize: normalizePackagingSize(v.packagingSize || v.name || editingProduct.packagingSize || 'Standard', editingProduct.category)
               }))
             : [
@@ -555,7 +633,7 @@ export const AdminPage: React.FC = () => {
                   sku: editingProduct.sku || `WIZ-${Date.now().toString().slice(-4)}`,
                   regularPrice: Number(editingProduct.regularPrice) || 0,
                   sellingPrice: Number(editingProduct.sellingPrice) || 0,
-                  stock: Number(editingProduct.stock) || 100,
+                  stock: productStock,
                   packagingSize: normalizePackagingSize(editingProduct.packagingSize || 'Standard', editingProduct.category)
                 }
               ]
@@ -1011,6 +1089,91 @@ export const AdminPage: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {/* Low Stock Alert (< 5 Units) Panel */}
+              <div className="bg-white border border-gray-300 p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-bold text-sm text-gray-900 uppercase tracking-wide">
+                      Stock Available Alerts (&lt; 5 Units)
+                    </h3>
+                    {lowStockCount > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-red-100 text-red-700 border border-red-300 rounded-full">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span>{lowStockCount} Action Needed</span>
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('products')}
+                    className="text-xs font-bold text-[#7a49a6] hover:underline cursor-pointer"
+                  >
+                    Manage Products →
+                  </button>
+                </div>
+
+                {criticalLowStockProducts.length === 0 ? (
+                  <p className="text-xs text-green-700 bg-green-50 border border-green-200 px-3 py-2.5 font-medium">
+                    All products currently have 5 or more units in stock.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-gray-200 text-gray-400 font-bold uppercase">
+                          <th className="py-2.5">Product</th>
+                          <th className="py-2.5">Category</th>
+                          <th className="py-2.5">Stock Available</th>
+                          <th className="py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-red-100">
+                        {criticalLowStockProducts.map((p) => (
+                          <tr key={p.id} className="bg-red-50/40 hover:bg-red-50">
+                            <td className="py-2.5 pr-4">
+                              <div className="flex items-center space-x-2.5">
+                                <img
+                                  src={resolveAssetUrl(p.images[0])}
+                                  alt={p.name}
+                                  className="w-8 h-8 object-contain bg-white border border-red-200 p-0.5 shrink-0"
+                                />
+                                <div>
+                                  <span className="font-bold text-gray-900 block">{p.name}</span>
+                                  <span className="text-[10px] text-gray-500 font-mono">SKU: {p.sku}</span>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 text-gray-600">{p.category}</td>
+                            <td className="py-2.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-black text-red-700">{Number(p.stock ?? 0)}</span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-red-600 text-white rounded-full shadow-2xs">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  <span>
+                                    {Number(p.stock ?? 0) <= 0 ? 'Out of Stock' : 'Low Stock Warning'}
+                                  </span>
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab('products');
+                                  setEditingProduct({ ...p });
+                                }}
+                                className="text-[#7a49a6] hover:underline font-bold cursor-pointer"
+                              >
+                                Restock / Edit
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1022,50 +1185,348 @@ export const AdminPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h1 className="text-2xl font-black text-gray-900 tracking-tight">Products Management</h1>
-                  <p className="text-xs text-gray-500 mt-0.5">Add, edit, duplicate, and manage multi-variant pricing</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Manage products, category filter options (Packaging Sizes &amp; Fragrances), and multi-variant pricing
+                  </p>
                 </div>
 
-                <button
-                  onClick={() => {
-                    setEditingProduct({
-                      id: `prod-${Date.now()}`,
-                      name: '',
-                      slug: '',
-                      sku: `WIZ-NEW-${Math.floor(100 + Math.random() * 900)}`,
-                      category: categories[0]?.name || 'Household Cleaners',
-                      subcategory: 'Household Cleaners',
-                      shortDescription: '',
-                      fullDescription: '',
-                      benefits: ['Kills 99.9% germs', 'FDA approved safe formulation'],
-                      images: ['https://images.unsplash.com/photo-1608248597359-00f735878484?w=600&auto=format&fit=crop&q=80'],
-                      regularPrice: 150,
-                      sellingPrice: 99,
-                      discountPercent: 34,
-                      packagingSize: '500 ml Bottle',
-                      stock: 100,
-                      isFeatured: false,
-                      isBestseller: false,
-                      isSoldout: false,
-                      published: true,
-                      variants: [
-                        {
-                          id: `var-${Date.now()}-1`,
-                          name: '500 ml Bottle',
-                          sku: 'WIZ-500',
-                          regularPrice: 150,
-                          sellingPrice: 99,
-                          stock: 100,
-                          packagingSize: '500 ml Bottle'
-                        }
-                      ]
-                    });
-                  }}
-                  className="bg-[#7a49a6] hover:bg-[#5f3786] text-white py-2 px-4 text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 self-start"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add New Product</span>
-                </button>
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilterManager((prev) => !prev)}
+                    className="bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 py-2 px-3 text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#7a49a6]" />
+                    <span>{showFilterManager ? 'Hide Filter Provision' : 'Manage Filter Sizes & Fragrances'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const defaultCat = categories[0]?.name || 'Handwash';
+                      const defaultCfg = getCategoryFilterConfig(settings, defaultCat);
+                      const firstSize = defaultCfg.packagingSizes[0] || '500 ml Bottle';
+                      setEditingProduct({
+                        id: `prod-${Date.now()}`,
+                        name: '',
+                        slug: '',
+                        sku: `WIZ-NEW-${Math.floor(100 + Math.random() * 900)}`,
+                        category: defaultCat,
+                        subcategory: ['Handwash', 'Hand Sanitizer', 'Wet Wipes', 'Bodywash'].includes(defaultCat)
+                          ? 'Personal Care'
+                          : defaultCat === 'Paper Products'
+                          ? 'Paper Products'
+                          : 'Household Cleaners',
+                        shortDescription: '',
+                        fullDescription: '',
+                        benefits: ['Kills 99.9% germs', 'FDA approved safe formulation'],
+                        images: ['/assets/Lemon-Handwash01.jpg'],
+                        regularPrice: 150,
+                        sellingPrice: 99,
+                        discountPercent: 34,
+                        packagingSize: firstSize,
+                        fragrance: defaultCfg.fragrances[0] || '',
+                        fragrances: defaultCfg.fragrances[0] ? [defaultCfg.fragrances[0]] : [],
+                        stock: 100,
+                        isFeatured: false,
+                        isBestseller: false,
+                        isSoldout: false,
+                        published: true,
+                        filterSchemaVersion: 2,
+                        variants: [
+                          {
+                            id: `var-${Date.now()}-1`,
+                            name: firstSize,
+                            sku: 'WIZ-500',
+                            regularPrice: 150,
+                            sellingPrice: 99,
+                            stock: 100,
+                            packagingSize: firstSize
+                          }
+                        ]
+                      });
+                    }}
+                    className="bg-[#7a49a6] hover:bg-[#5f3786] text-white py-2 px-4 text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 self-start cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add New Product</span>
+                  </button>
+                </div>
               </div>
+
+              {/* Backend Category Filters Manager (Direct Backend -> Frontend Mapping) */}
+              {showFilterManager && settings && (() => {
+                const allCatFilters = mergeCategoryFilters(settings.categoryFilters);
+                const categoryList = Object.values(allCatFilters);
+                const activeFilterCfg = allCatFilters[selectedFilterCatSlug] || categoryList[0];
+
+                const updateCategoryFilterCfg = async (
+                  slug: string,
+                  updater: (curr: { slug: string; categoryName: string; packagingSizes: string[]; fragrances: string[] }) => {
+                    slug: string;
+                    categoryName: string;
+                    packagingSizes: string[];
+                    fragrances: string[];
+                  },
+                  successMsg: string
+                ) => {
+                  const nextFilters = { ...allCatFilters };
+                  const curr = nextFilters[slug];
+                  if (!curr) return;
+                  nextFilters[slug] = updater(curr);
+                  const updatedSettings: GeneralSettings = {
+                    ...settings,
+                    categoryFilters: nextFilters,
+                    packagingPresets: Array.from(
+                      new Set([
+                        ...(settings.packagingPresets || []),
+                        ...nextFilters[slug].packagingSizes
+                      ])
+                    ),
+                    fragrancePresets: Array.from(
+                      new Set([
+                        ...(settings.fragrancePresets || []),
+                        ...nextFilters[slug].fragrances
+                      ])
+                    )
+                  };
+                  setSettings(updatedSettings);
+                  await saveGeneralSettings(updatedSettings);
+                  triggerNotice('success', successMsg);
+                };
+
+                return (
+                  <div className="bg-white border border-gray-300 shadow-xs p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-200">
+                      <div>
+                        <h2 className="font-bold text-sm text-gray-900 uppercase tracking-wide flex items-center space-x-2">
+                          <Sparkles className="w-4 h-4 text-[#7a49a6]" />
+                          <span>Category Filter Provision (Backend → Frontend Live Mapping)</span>
+                        </h2>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          Select a category to add or remove Packaging Sizes and Fragrances. Changes sync immediately to all storefront Filters and Product Entry forms.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Category Selector Pills */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {categoryList.map((cfg) => (
+                        <button
+                          key={cfg.slug}
+                          type="button"
+                          onClick={() => setSelectedFilterCatSlug(cfg.slug)}
+                          className={`px-3 py-1.5 text-xs font-bold transition-colors border cursor-pointer ${
+                            selectedFilterCatSlug === cfg.slug
+                              ? 'bg-[#7a49a6] text-white border-[#7a49a6]'
+                              : 'bg-gray-50 text-gray-700 border-gray-300 hover:border-[#7a49a6]'
+                          }`}
+                        >
+                          {cfg.categoryName}
+                        </button>
+                      ))}
+                    </div>
+
+                    {activeFilterCfg && (
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                        {/* Packaging Sizes Card */}
+                        <div className="p-4 bg-amber-50/50 border border-amber-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase text-amber-900 tracking-wide">
+                              {activeFilterCfg.categoryName} — Packaging Sizes ({activeFilterCfg.packagingSizes.length})
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeFilterCfg.packagingSizes.map((sz) => (
+                              <span
+                                key={sz}
+                                className="inline-flex items-center space-x-1.5 bg-white border border-amber-300 text-gray-800 px-2.5 py-1 text-[11px] font-semibold"
+                              >
+                                <span>{sz}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    updateCategoryFilterCfg(
+                                      activeFilterCfg.slug,
+                                      (curr) => ({
+                                        ...curr,
+                                        packagingSizes: curr.packagingSizes.filter((x) => x !== sz)
+                                      }),
+                                      `Removed "${sz}" from ${activeFilterCfg.categoryName}`
+                                    );
+                                  }}
+                                  className="text-gray-400 hover:text-red-600 font-bold cursor-pointer"
+                                  title={`Remove ${sz}`}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="Add new Packaging Size (e.g. 250 ml Bottle, 150 Pulls)"
+                              value={newFilterSizeInput}
+                              onChange={(e) => setNewFilterSizeInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const raw = newFilterSizeInput.trim();
+                                  if (!raw) return;
+                                  const val = normalizePackagingSize(raw, activeFilterCfg.slug) || raw;
+                                  if (!activeFilterCfg.packagingSizes.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                                    updateCategoryFilterCfg(
+                                      activeFilterCfg.slug,
+                                      (curr) => ({
+                                        ...curr,
+                                        packagingSizes: [...curr.packagingSizes, val]
+                                      }),
+                                      `Added Packaging Size "${val}" to ${activeFilterCfg.categoryName}`
+                                    );
+                                  }
+                                  setNewFilterSizeInput('');
+                                }
+                              }}
+                              className="flex-1 p-2 border border-amber-300 bg-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const raw = newFilterSizeInput.trim();
+                                if (!raw) return;
+                                const val = normalizePackagingSize(raw, activeFilterCfg.slug) || raw;
+                                if (!activeFilterCfg.packagingSizes.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                                  updateCategoryFilterCfg(
+                                    activeFilterCfg.slug,
+                                    (curr) => ({
+                                      ...curr,
+                                      packagingSizes: [...curr.packagingSizes, val]
+                                    }),
+                                    `Added Packaging Size "${val}" to ${activeFilterCfg.categoryName}`
+                                  );
+                                }
+                                setNewFilterSizeInput('');
+                              }}
+                              className="px-3 py-2 bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer"
+                            >
+                              + Add Size
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Fragrances Card */}
+                        <div className="p-4 bg-purple-50/50 border border-purple-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase text-[#7a49a6] tracking-wide">
+                              {activeFilterCfg.categoryName} — Fragrances ({activeFilterCfg.fragrances.length || 'None'})
+                            </span>
+                            {activeFilterCfg.fragrances.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateCategoryFilterCfg(
+                                    activeFilterCfg.slug,
+                                    (curr) => ({ ...curr, fragrances: [] }),
+                                    `Set Fragrance to None for ${activeFilterCfg.categoryName}`
+                                  );
+                                }}
+                                className="text-[10px] text-[#ff675d] hover:underline font-bold cursor-pointer"
+                              >
+                                Set to None
+                              </button>
+                            )}
+                          </div>
+
+                          {activeFilterCfg.fragrances.length === 0 ? (
+                            <div className="bg-white border border-dashed border-purple-300 p-2.5 text-[11px] text-gray-500">
+                              <strong>None</strong> — No Fragrance filter options shown for {activeFilterCfg.categoryName}. Add one below anytime if needed.
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {activeFilterCfg.fragrances.map((fr) => (
+                                <span
+                                  key={fr}
+                                  className="inline-flex items-center space-x-1.5 bg-white border border-purple-300 text-gray-800 px-2.5 py-1 text-[11px] font-semibold"
+                                >
+                                  <span>{fr}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateCategoryFilterCfg(
+                                        activeFilterCfg.slug,
+                                        (curr) => ({
+                                          ...curr,
+                                          fragrances: curr.fragrances.filter((x) => x !== fr)
+                                        }),
+                                        `Removed "${fr}" from ${activeFilterCfg.categoryName}`
+                                      );
+                                    }}
+                                    className="text-gray-400 hover:text-red-600 font-bold cursor-pointer"
+                                    title={`Remove ${fr}`}
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="Add new Fragrance (e.g. Neem & Aloe, Fresh Mint)"
+                              value={newFilterFragInput}
+                              onChange={(e) => setNewFilterFragInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const val = newFilterFragInput.replace(/\s+/g, ' ').trim();
+                                  if (!val) return;
+                                  if (!activeFilterCfg.fragrances.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                                    updateCategoryFilterCfg(
+                                      activeFilterCfg.slug,
+                                      (curr) => ({
+                                        ...curr,
+                                        fragrances: [...curr.fragrances, val]
+                                      }),
+                                      `Added Fragrance "${val}" to ${activeFilterCfg.categoryName}`
+                                    );
+                                  }
+                                  setNewFilterFragInput('');
+                                }
+                              }}
+                              className="flex-1 p-2 border border-purple-300 bg-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const val = newFilterFragInput.replace(/\s+/g, ' ').trim();
+                                if (!val) return;
+                                if (!activeFilterCfg.fragrances.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                                  updateCategoryFilterCfg(
+                                    activeFilterCfg.slug,
+                                    (curr) => ({
+                                      ...curr,
+                                      fragrances: [...curr.fragrances, val]
+                                    }),
+                                    `Added Fragrance "${val}" to ${activeFilterCfg.categoryName}`
+                                  );
+                                }
+                                setNewFilterFragInput('');
+                              }}
+                              className="px-3 py-2 bg-[#7a49a6] hover:bg-[#5f3786] text-white text-xs font-bold uppercase tracking-wider shrink-0 cursor-pointer"
+                            >
+                              + Add Fragrance
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Product Table */}
               <div className="bg-white border border-gray-300 shadow-xs overflow-x-auto">
@@ -1076,14 +1537,24 @@ export const AdminPage: React.FC = () => {
                       <th className="py-3 px-4">Category</th>
                       <th className="py-3 px-4">Price (₹)</th>
                       <th className="py-3 px-4">Variants</th>
-                      <th className="py-3 px-4">Stock</th>
+                      <th className="py-3 px-4">Stock Available</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {products.map((p) => (
-                      <tr key={p.id} className="hover:bg-gray-50">
+                    {products.map((p) => {
+                      const stockCount = Number(p.stock ?? 0);
+                      const isCriticalLowStock = stockCount < 5;
+                      return (
+                      <tr
+                        key={p.id}
+                        className={
+                          isCriticalLowStock
+                            ? 'bg-red-50/50 hover:bg-red-50 transition-colors'
+                            : 'hover:bg-gray-50'
+                        }
+                      >
                         <td className="py-3 px-4 flex items-center space-x-3">
                           <img src={resolveAssetUrl(p.images[0])} alt={p.name} className="w-10 h-10 object-contain bg-gray-50 border p-1" />
                           <div>
@@ -1099,7 +1570,30 @@ export const AdminPage: React.FC = () => {
                           )}
                         </td>
                         <td className="py-3 px-4 text-gray-600">{p.variants.length} variant(s)</td>
-                        <td className="py-3 px-4 font-semibold">{p.stock}</td>
+                        <td className="py-3 px-4 font-semibold">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={
+                                isCriticalLowStock || p.isSoldout
+                                  ? 'text-red-700 font-black'
+                                  : stockCount <= 20
+                                  ? 'text-amber-600'
+                                  : 'text-green-700'
+                              }
+                            >
+                              {stockCount}
+                            </span>
+                            {isCriticalLowStock && (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-red-600 text-white rounded-full shadow-2xs"
+                                title="Stock available is below 5 units"
+                              >
+                                <AlertCircle className="w-3 h-3 shrink-0" />
+                                <span>{stockCount <= 0 ? 'Out of Stock' : 'Low Stock'}</span>
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td className="py-3 px-4">
                           <span
                             className={`px-2 py-0.5 text-[10px] font-bold ${
@@ -1124,7 +1618,8 @@ export const AdminPage: React.FC = () => {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1168,12 +1663,27 @@ export const AdminPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
                           <label className="block font-bold mb-1">Category</label>
                           <select
                             value={editingProduct.category}
-                            onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
+                            onChange={(e) => {
+                              const nextCat = e.target.value;
+                              const nextCfg = getCategoryFilterConfig(settings, nextCat);
+                              const nextSubcat = ['Handwash', 'Hand Sanitizer', 'Wet Wipes', 'Bodywash'].includes(nextCat)
+                                ? 'Personal Care'
+                                : nextCat === 'Paper Products'
+                                ? 'Paper Products'
+                                : 'Household Cleaners';
+                              const nextSize = nextCfg.packagingSizes[0] || editingProduct.packagingSize || '';
+                              setEditingProduct({
+                                ...editingProduct,
+                                category: nextCat,
+                                subcategory: nextSubcat,
+                                packagingSize: editingProduct.packagingSize || nextSize
+                              });
+                            }}
                             className="w-full p-2 border border-gray-300 bg-white"
                           >
                             {categories.map((c) => (
@@ -1186,6 +1696,7 @@ export const AdminPage: React.FC = () => {
                           <label className="block font-bold mb-1">Regular Price (₹)</label>
                           <input
                             type="number"
+                            min={0}
                             value={editingProduct.regularPrice}
                             onChange={(e) => setEditingProduct({ ...editingProduct, regularPrice: parseFloat(e.target.value) || 0 })}
                             className="w-full p-2 border border-gray-300"
@@ -1196,183 +1707,307 @@ export const AdminPage: React.FC = () => {
                           <label className="block font-bold mb-1">Selling Price (₹)</label>
                           <input
                             type="number"
+                            min={0}
                             value={editingProduct.sellingPrice}
                             onChange={(e) => setEditingProduct({ ...editingProduct, sellingPrice: parseFloat(e.target.value) || 0 })}
                             className="w-full p-2 border border-gray-300 font-bold"
                           />
                         </div>
-                      </div>
 
-                      {/* Product Packaging Size Backend Provision */}
-                      <div className="p-3 bg-amber-50/60 border border-amber-200 space-y-2">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <label className="block font-bold text-xs uppercase text-amber-800 tracking-wide">
-                            Packaging Size (Backend Filter Value)
-                          </label>
-                          <span className="text-[11px] text-gray-500">
-                            Enables customer packaging size filtering on category &amp; shop listing pages
+                        <div>
+                          <label className="block font-bold mb-1">Stock Available *</label>
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            placeholder="e.g. 100"
+                            value={editingProduct.stock ?? 0}
+                            onChange={(e) => {
+                              const rawVal = e.target.value;
+                              const nextStock = rawVal === '' ? 0 : Math.max(0, parseInt(rawVal, 10) || 0);
+                              const nextVariants =
+                                editingProduct.variants.length === 1
+                                  ? [{ ...editingProduct.variants[0], stock: nextStock }]
+                                  : editingProduct.variants;
+                              setEditingProduct({
+                                ...editingProduct,
+                                stock: nextStock,
+                                variants: nextVariants,
+                                isSoldout:
+                                  nextStock === 0
+                                    ? true
+                                    : editingProduct.stock === 0 && nextStock > 0
+                                    ? false
+                                    : editingProduct.isSoldout
+                              });
+                            }}
+                            className="w-full p-2 border border-gray-300 font-bold"
+                          />
+                          <span
+                            className={`text-[10px] font-semibold mt-0.5 block ${
+                              (editingProduct.stock ?? 0) <= 0
+                                ? 'text-[#ff675d]'
+                                : (editingProduct.stock ?? 0) <= 20
+                                ? 'text-amber-600'
+                                : 'text-green-700'
+                            }`}
+                          >
+                            {(editingProduct.stock ?? 0) <= 0
+                              ? 'Out of stock (0 units)'
+                              : (editingProduct.stock ?? 0) <= 20
+                              ? `Low stock (${editingProduct.stock} units)`
+                              : `In stock (${editingProduct.stock} units)`}
                           </span>
                         </div>
-                        <div>
-                          <input
-                            type="text"
-                            placeholder="e.g. 500 ml Bottle, 1 Litre Pouch, 5 Litre Can, 80 Pulls Pack"
-                            value={editingProduct.packagingSize || ''}
-                            onChange={(e) => setEditingProduct({ ...editingProduct, packagingSize: e.target.value })}
-                            className="w-full p-2 border border-amber-300 bg-white text-xs"
-                          />
-                        </div>
-                        <div className="pt-1">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] text-gray-500 font-bold uppercase mr-2">Quick Packaging Presets (Backend Filter Values):</span>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const newP = prompt('Enter new packaging preset name (e.g. "250 ml Bottle", "2 Litre Pouch"):');
-                                if (newP && newP.trim()) {
-                                  const normalized = normalizePackagingSize(newP.trim());
-                                  const current = settings?.packagingPresets || DEFAULT_PACKAGING_PRESETS;
-                                  if (!current.includes(normalized)) {
-                                    const updated = [...current, normalized];
-                                    const newSettings: GeneralSettings = { ...settings!, packagingPresets: updated };
-                                    setSettings(newSettings);
-                                    await saveGeneralSettings(newSettings);
-                                    triggerNotice('success', `Added "${normalized}" to Quick Packaging Presets!`);
-                                  }
-                                }
-                              }}
-                              className="text-[10px] text-[#7a49a6] hover:underline font-bold"
-                            >
-                              + Add New Preset
-                            </button>
-                          </div>
-                          <div className="inline-flex flex-wrap gap-1 mt-1">
-                            {(settings?.packagingPresets || DEFAULT_PACKAGING_PRESETS).map((sz) => (
-                              <button
-                                key={sz}
-                                type="button"
-                                onClick={() => {
-                                  const prevSize = editingProduct.packagingSize;
-                                  const updatedVars =
-                                    editingProduct.variants.length === 1 &&
-                                    (!editingProduct.variants[0].packagingSize ||
-                                      editingProduct.variants[0].packagingSize === prevSize ||
-                                      editingProduct.variants[0].packagingSize === 'Standard')
-                                      ? [{ ...editingProduct.variants[0], packagingSize: sz }]
-                                      : editingProduct.variants;
+                      </div>
+
+                      {/* Simplified Category-Scoped Packaging Size & Fragrance Entry */}
+                      {(() => {
+                        const catCfg = getCategoryFilterConfig(settings, editingProduct.category);
+                        const catSlug = resolveCategorySlug(editingProduct.category);
+                        const selectedFragList = fragrancesInput
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+
+                        const handleSelectProductSize = (sz: string) => {
+                          const prevSize = editingProduct.packagingSize;
+                          const updatedVars =
+                            editingProduct.variants.length === 1 &&
+                            (!editingProduct.variants[0].packagingSize ||
+                              editingProduct.variants[0].packagingSize === prevSize ||
+                              editingProduct.variants[0].packagingSize === 'Standard')
+                              ? [{ ...editingProduct.variants[0], name: sz, packagingSize: sz }]
+                              : editingProduct.variants;
+                          setEditingProduct({
+                            ...editingProduct,
+                            packagingSize: sz,
+                            variants: updatedVars
+                          });
+                        };
+
+                        const handleAddInlineSize = async () => {
+                          const raw = modalNewSizeInput.trim();
+                          if (!raw) return;
+                          const val = normalizePackagingSize(raw, editingProduct.category) || raw;
+                          if (settings) {
+                            const nextFilters = mergeCategoryFilters(settings.categoryFilters);
+                            if (nextFilters[catSlug]) {
+                              if (!nextFilters[catSlug].packagingSizes.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                                nextFilters[catSlug] = {
+                                  ...nextFilters[catSlug],
+                                  packagingSizes: [...nextFilters[catSlug].packagingSizes, val]
+                                };
+                              }
+                            }
+                            const nextSettings: GeneralSettings = {
+                              ...settings,
+                              categoryFilters: nextFilters,
+                              packagingPresets: Array.from(new Set([...(settings.packagingPresets || []), val]))
+                            };
+                            setSettings(nextSettings);
+                            await saveGeneralSettings(nextSettings);
+                          }
+                          handleSelectProductSize(val);
+                          setModalNewSizeInput('');
+                          triggerNotice('success', `Added "${val}" to ${catCfg.categoryName} filters & selected!`);
+                        };
+
+                        const handleToggleFragrance = (scent: string) => {
+                          let next: string[];
+                          if (selectedFragList.some((s) => s.toLowerCase() === scent.toLowerCase())) {
+                            next = selectedFragList.filter((s) => s.toLowerCase() !== scent.toLowerCase());
+                          } else {
+                            next = [...selectedFragList, scent];
+                          }
+                          setFragrancesInput(next.join(', '));
+                          setEditingProduct({
+                            ...editingProduct,
+                            fragrances: next,
+                            fragrance: next[0] || ''
+                          });
+                        };
+
+                        const handleAddInlineFragrance = async () => {
+                          const val = modalNewFragInput.replace(/\s+/g, ' ').trim();
+                          if (!val) return;
+                          if (settings) {
+                            const nextFilters = mergeCategoryFilters(settings.categoryFilters);
+                            if (nextFilters[catSlug]) {
+                              if (!nextFilters[catSlug].fragrances.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                                nextFilters[catSlug] = {
+                                  ...nextFilters[catSlug],
+                                  fragrances: [...nextFilters[catSlug].fragrances, val]
+                                };
+                              }
+                            }
+                            const nextSettings: GeneralSettings = {
+                              ...settings,
+                              categoryFilters: nextFilters,
+                              fragrancePresets: Array.from(new Set([...(settings.fragrancePresets || []), val]))
+                            };
+                            setSettings(nextSettings);
+                            await saveGeneralSettings(nextSettings);
+                          }
+                          const nextList = selectedFragList.some((s) => s.toLowerCase() === val.toLowerCase())
+                            ? selectedFragList
+                            : [...selectedFragList, val];
+                          setFragrancesInput(nextList.join(', '));
+                          setEditingProduct({
+                            ...editingProduct,
+                            fragrances: nextList,
+                            fragrance: nextList[0] || ''
+                          });
+                          setModalNewFragInput('');
+                          triggerNotice('success', `Added Fragrance "${val}" to ${catCfg.categoryName}!`);
+                        };
+
+                        return (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Packaging Size */}
+                            <div className="p-3 bg-amber-50/60 border border-amber-200 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <label className="block font-bold text-xs uppercase text-amber-900 tracking-wide">
+                                  Packaging Size ({catCfg.categoryName})
+                                </label>
+                                <span className="text-[10px] text-amber-800 font-semibold">1-Click Select</span>
+                              </div>
+
+                              <select
+                                value={editingProduct.packagingSize || ''}
+                                onChange={(e) => handleSelectProductSize(e.target.value)}
+                                className="w-full p-2 border border-amber-300 bg-white text-xs font-semibold"
+                              >
+                                <option value="">-- Select Packaging Size --</option>
+                                {catCfg.packagingSizes.map((sz) => (
+                                  <option key={sz} value={sz}>{sz}</option>
+                                ))}
+                                {editingProduct.packagingSize &&
+                                  !catCfg.packagingSizes.includes(editingProduct.packagingSize) && (
+                                    <option value={editingProduct.packagingSize}>{editingProduct.packagingSize}</option>
+                                  )}
+                              </select>
+
+                              <div className="flex flex-wrap gap-1">
+                                {catCfg.packagingSizes.map((sz) => (
+                                  <button
+                                    key={sz}
+                                    type="button"
+                                    onClick={() => handleSelectProductSize(sz)}
+                                    className={`text-[10px] px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                                      editingProduct.packagingSize === sz
+                                        ? 'bg-amber-700 text-white font-bold'
+                                        : 'bg-white text-gray-700 border border-gray-300 hover:border-amber-400'
+                                    }`}
+                                  >
+                                    {editingProduct.packagingSize === sz ? `✓ ${sz}` : `+ ${sz}`}
+                                  </button>
+                                ))}
+                              </div>
+
+                              <div className="flex gap-1.5 pt-1 border-t border-amber-200/70">
+                                <input
+                                  type="text"
+                                  placeholder={`New size for ${catCfg.categoryName}...`}
+                                  value={modalNewSizeInput}
+                                  onChange={(e) => setModalNewSizeInput(e.target.value)}
+                                  className="flex-1 p-1.5 border border-amber-300 bg-white text-[11px]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={handleAddInlineSize}
+                                  className="px-2.5 py-1 bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold uppercase cursor-pointer"
+                                >
+                                  + Add
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Fragrance */}
+                            <div className="p-3 bg-purple-50/60 border border-purple-200 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <label className="block font-bold text-xs uppercase text-[#7a49a6] tracking-wide">
+                                  Fragrance ({catCfg.categoryName})
+                                </label>
+                                {selectedFragList.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setFragrancesInput('');
+                                      setEditingProduct({ ...editingProduct, fragrances: [], fragrance: '' });
+                                    }}
+                                    className="text-[10px] text-[#ff675d] hover:underline font-bold cursor-pointer"
+                                  >
+                                    Clear Selection
+                                  </button>
+                                )}
+                              </div>
+
+                              {catCfg.fragrances.length === 0 ? (
+                                <div className="bg-white border border-dashed border-purple-300 p-2 text-[11px] text-gray-500">
+                                  <strong>None</strong> configured for {catCfg.categoryName}. Add a new fragrance below if this product needs one.
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                                  {catCfg.fragrances.map((scent) => {
+                                    const isSelected = selectedFragList.some(
+                                      (s) => s.toLowerCase() === scent.toLowerCase()
+                                    );
+                                    return (
+                                      <button
+                                        key={scent}
+                                        type="button"
+                                        onClick={() => handleToggleFragrance(scent)}
+                                        className={`text-[10px] px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                                          isSelected
+                                            ? 'bg-[#7a49a6] text-white font-bold'
+                                            : 'bg-white text-gray-700 border border-gray-300 hover:border-purple-400'
+                                        }`}
+                                      >
+                                        {isSelected ? `✓ ${scent}` : `+ ${scent}`}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              <input
+                                type="text"
+                                placeholder="Selected fragrances (or None)"
+                                value={fragrancesInput}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setFragrancesInput(raw);
+                                  const arr = raw.split(',').map((s) => s.trim()).filter(Boolean);
                                   setEditingProduct({
                                     ...editingProduct,
-                                    packagingSize: sz,
-                                    variants: updatedVars
+                                    fragrances: arr,
+                                    fragrance: arr[0] || ''
                                   });
                                 }}
-                                className={`text-[10px] px-2 py-0.5 rounded transition-colors ${
-                                  editingProduct.packagingSize === sz
-                                    ? 'bg-amber-700 text-white font-bold'
-                                    : 'bg-white text-gray-700 border border-gray-300 hover:border-amber-400'
-                                }`}
-                              >
-                                {editingProduct.packagingSize === sz ? `✓ ${sz}` : `+ ${sz}`}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+                                className="w-full p-1.5 border border-purple-300 bg-white text-[11px] font-mono"
+                              />
 
-                      {/* Product Fragrance / Scent Backend Provision */}
-                      <div className="p-3 bg-purple-50/60 border border-purple-200 space-y-2">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <label className="block font-bold text-xs uppercase text-[#7a49a6] tracking-wide">
-                            Product Fragrance / Scent (Backend Provision)
-                          </label>
-                          <span className="text-[11px] text-gray-500">
-                            Enables customer fragrance filtering on inner category &amp; search pages
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                              Primary Fragrance
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. Neem & Aloe Vera, Citrus Lemon, Lavender Blossom"
-                              value={editingProduct.fragrance || ''}
-                              onChange={(e) => {
-                                setEditingProduct({
-                                  ...editingProduct,
-                                  fragrance: e.target.value
-                                });
-                              }}
-                              className="w-full p-2 border border-purple-300 bg-white text-xs"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                              All Fragrance Options (comma-separated)
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. Neem & Aloe Vera, Citrus Lemon, Ocean Breeze"
-                              value={fragrancesInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                setFragrancesInput(raw);
-                                const arr = raw.split(',').map((s) => s.trim()).filter(Boolean);
-                                setEditingProduct({
-                                  ...editingProduct,
-                                  fragrances: arr,
-                                  fragrance: editingProduct.fragrance || arr[0] || ''
-                                });
-                              }}
-                              className="w-full p-2 border border-purple-300 bg-white text-xs font-mono"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Quick Presets */}
-                        <div className="pt-1">
-                          <span className="text-[10px] text-gray-500 font-bold uppercase mr-2">Quick Scent Presets:</span>
-                          <div className="inline-flex flex-wrap gap-1 mt-1">
-                            {DEFAULT_FRAGRANCE_PRESETS.map((scent) => {
-                              const currentList = fragrancesInput
-                                .split(',')
-                                .map((s) => s.trim())
-                                .filter(Boolean);
-                              const isSelected =
-                                currentList.some((s) => s.toLowerCase() === scent.toLowerCase()) ||
-                                (editingProduct.fragrance || '').toLowerCase() === scent.toLowerCase();
-                              return (
+                              <div className="flex gap-1.5 pt-1 border-t border-purple-200/70">
+                                <input
+                                  type="text"
+                                  placeholder={`New fragrance for ${catCfg.categoryName}...`}
+                                  value={modalNewFragInput}
+                                  onChange={(e) => setModalNewFragInput(e.target.value)}
+                                  className="flex-1 p-1.5 border border-purple-300 bg-white text-[11px]"
+                                />
                                 <button
-                                  key={scent}
                                   type="button"
-                                  onClick={() => {
-                                    let next: string[];
-                                    if (currentList.some((s) => s.toLowerCase() === scent.toLowerCase())) {
-                                      next = currentList.filter((s) => s.toLowerCase() !== scent.toLowerCase());
-                                    } else {
-                                      next = [...currentList, scent];
-                                    }
-                                    setFragrancesInput(next.join(', '));
-                                    setEditingProduct({
-                                      ...editingProduct,
-                                      fragrances: next,
-                                      fragrance: next[0] || ''
-                                    });
-                                  }}
-                                  className={`text-[10px] px-2 py-0.5 rounded transition-colors ${
-                                    isSelected
-                                      ? 'bg-[#7a49a6] text-white font-bold'
-                                      : 'bg-white text-gray-700 border border-gray-300 hover:border-purple-400'
-                                  }`}
+                                  onClick={handleAddInlineFragrance}
+                                  className="px-2.5 py-1 bg-[#7a49a6] hover:bg-[#5f3786] text-white text-[10px] font-bold uppercase cursor-pointer"
                                 >
-                                  {isSelected ? `✓ ${scent}` : `+ ${scent}`}
+                                  + Add
                                 </button>
-                              );
-                            })}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
 
                       <div>
                         <label className="block font-bold mb-1">Short Description</label>
@@ -1599,113 +2234,151 @@ export const AdminPage: React.FC = () => {
                       </div>
 
                       {/* Variant editor */}
-                      <div className="pt-2 border-t border-gray-200">
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="block font-bold uppercase tracking-wide">Variants List</label>
-                          <span className="text-[10px] text-gray-500">Each variant packaging size populates category size filters</span>
-                        </div>
-                        <datalist id="wiz-packaging-presets">
-                          {(settings?.packagingPresets || DEFAULT_PACKAGING_PRESETS).map((preset) => (
-                            <option key={preset} value={preset} />
-                          ))}
-                          <option value="250 ml Bottle" />
-                          <option value="2 Litre Pouch" />
-                          <option value="1 Litre Top Load & Front Load Pouch" />
-                          <option value="2 Litre Top Load Pouch" />
-                          <option value="2 Litre Front Load Pouch" />
-                          <option value="5 Litre Can Top Load" />
-                          <option value="5 Litre Can Front Load" />
-                          <option value="2ml Pouch pack of 500" />
-                          <option value="Pack of 2" />
-                          <option value="Pack of 4" />
-                          <option value="Pack of 8 Boxes" />
-                        </datalist>
-                        <div className="space-y-2">
-                          {editingProduct.variants.map((v, i) => (
-                            <div key={v.id} className="grid grid-cols-5 gap-2 bg-gray-50 p-2 border border-gray-200 items-center">
-                              <input
-                                type="text"
-                                placeholder="Variant Name"
-                                value={v.name}
-                                onChange={(e) => {
-                                  const copy = [...editingProduct.variants];
-                                  copy[i].name = e.target.value;
-                                  setEditingProduct({ ...editingProduct, variants: copy });
-                                }}
-                                className="p-1.5 bg-white border border-gray-300 text-xs"
-                                title="Variant Name"
-                              />
-                              <input
-                                type="text"
-                                list="wiz-packaging-presets"
-                                placeholder="Packaging Size (e.g. 1 Litre Pouch, 2 Litre Pouch)"
-                                value={v.packagingSize || ''}
-                                onChange={(e) => {
-                                  const copy = [...editingProduct.variants];
-                                  copy[i].packagingSize = e.target.value;
-                                  setEditingProduct({ ...editingProduct, variants: copy });
-                                }}
-                                className="p-1.5 bg-white border border-gray-300 text-xs font-mono"
-                                title="Packaging Size for Filters"
-                              />
-                              <input
-                                type="text"
-                                placeholder="SKU"
-                                value={v.sku}
-                                onChange={(e) => {
-                                  const copy = [...editingProduct.variants];
-                                  copy[i].sku = e.target.value;
-                                  setEditingProduct({ ...editingProduct, variants: copy });
-                                }}
-                                className="p-1.5 bg-white border border-gray-300 font-mono text-xs"
-                              />
-                              <input
-                                type="number"
-                                placeholder="Price"
-                                value={v.sellingPrice}
-                                onChange={(e) => {
-                                  const copy = [...editingProduct.variants];
-                                  copy[i].sellingPrice = parseFloat(e.target.value) || 0;
-                                  setEditingProduct({ ...editingProduct, variants: copy });
-                                }}
-                                className="p-1.5 bg-white border border-gray-300 text-xs font-bold"
-                              />
+                      {(() => {
+                        const catCfg = getCategoryFilterConfig(settings, editingProduct.category);
+                        const unusedSize =
+                          catCfg.packagingSizes.find(
+                            (sz) => !editingProduct.variants.some((v) => v.packagingSize === sz)
+                          ) ||
+                          catCfg.packagingSizes[0] ||
+                          '1 Litre Pouch';
+
+                        return (
+                          <div className="pt-2 border-t border-gray-200">
+                            <div className="flex items-center justify-between mb-2">
+                              <label className="block font-bold uppercase tracking-wide">Variants List</label>
+                              <span className="text-[10px] text-gray-500">
+                                Pick a Packaging Size from {catCfg.categoryName} filter options
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              {editingProduct.variants.length > 0 && (
+                                <div className="hidden sm:grid sm:grid-cols-6 gap-2 px-2 text-[10px] font-bold uppercase text-gray-500">
+                                  <span>Variant Name</span>
+                                  <span>Packaging Size</span>
+                                  <span>SKU</span>
+                                  <span>Price (₹)</span>
+                                  <span>Stock Available</span>
+                                  <span className="text-right pr-2">Action</span>
+                                </div>
+                              )}
+                              {editingProduct.variants.map((v, i) => (
+                                <div key={v.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-gray-50 p-2 border border-gray-200 items-center">
+                                  <input
+                                    type="text"
+                                    placeholder="Variant Name"
+                                    value={v.name}
+                                    onChange={(e) => {
+                                      const copy = [...editingProduct.variants];
+                                      copy[i] = { ...copy[i], name: e.target.value };
+                                      setEditingProduct({ ...editingProduct, variants: copy });
+                                    }}
+                                    className="p-1.5 bg-white border border-gray-300 text-xs"
+                                    title="Variant Name"
+                                  />
+                                  <select
+                                    value={v.packagingSize || ''}
+                                    onChange={(e) => {
+                                      const copy = [...editingProduct.variants];
+                                      copy[i] = {
+                                        ...copy[i],
+                                        packagingSize: e.target.value,
+                                        name: !copy[i].name || copy[i].name === v.packagingSize ? e.target.value : copy[i].name
+                                      };
+                                      setEditingProduct({ ...editingProduct, variants: copy });
+                                    }}
+                                    className="p-1.5 bg-white border border-gray-300 text-xs font-semibold"
+                                    title="Packaging Size for Filters"
+                                  >
+                                    <option value="">-- Size --</option>
+                                    {catCfg.packagingSizes.map((sz) => (
+                                      <option key={sz} value={sz}>{sz}</option>
+                                    ))}
+                                    {v.packagingSize && !catCfg.packagingSizes.includes(v.packagingSize) && (
+                                      <option value={v.packagingSize}>{v.packagingSize}</option>
+                                    )}
+                                  </select>
+                                  <input
+                                    type="text"
+                                    placeholder="SKU"
+                                    value={v.sku}
+                                    onChange={(e) => {
+                                      const copy = [...editingProduct.variants];
+                                      copy[i] = { ...copy[i], sku: e.target.value };
+                                      setEditingProduct({ ...editingProduct, variants: copy });
+                                    }}
+                                    className="p-1.5 bg-white border border-gray-300 font-mono text-xs"
+                                  />
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    placeholder="Price"
+                                    value={v.sellingPrice}
+                                    onChange={(e) => {
+                                      const copy = [...editingProduct.variants];
+                                      copy[i] = { ...copy[i], sellingPrice: parseFloat(e.target.value) || 0 };
+                                      setEditingProduct({ ...editingProduct, variants: copy });
+                                    }}
+                                    className="p-1.5 bg-white border border-gray-300 text-xs font-bold"
+                                  />
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    placeholder="Stock"
+                                    value={v.stock ?? 0}
+                                    onChange={(e) => {
+                                      const nextVarStock =
+                                        e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0);
+                                      const copy = [...editingProduct.variants];
+                                      copy[i] = { ...copy[i], stock: nextVarStock };
+                                      setEditingProduct({
+                                        ...editingProduct,
+                                        variants: copy,
+                                        stock: copy.length === 1 ? nextVarStock : editingProduct.stock
+                                      });
+                                    }}
+                                    className="p-1.5 bg-white border border-gray-300 text-xs font-semibold"
+                                    title="Variant Stock Available"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const copy = editingProduct.variants.filter((_, idx) => idx !== i);
+                                      setEditingProduct({ ...editingProduct, variants: copy });
+                                    }}
+                                    className="text-[#ff675d] font-bold hover:underline text-right pr-2 text-xs cursor-pointer"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              ))}
+
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const copy = editingProduct.variants.filter((_, idx) => idx !== i);
-                                  setEditingProduct({ ...editingProduct, variants: copy });
+                                  const newVar = {
+                                    id: `var-${Date.now()}-${editingProduct.variants.length}`,
+                                    name: unusedSize,
+                                    sku: `WIZ-${Math.floor(100 + Math.random() * 900)}`,
+                                    regularPrice: Math.round(editingProduct.regularPrice * 1.5),
+                                    sellingPrice: Math.round(editingProduct.sellingPrice * 1.4),
+                                    stock: Math.max(0, Number(editingProduct.stock) || 0),
+                                    packagingSize: unusedSize
+                                  };
+                                  setEditingProduct({
+                                    ...editingProduct,
+                                    variants: [...editingProduct.variants, newVar]
+                                  });
                                 }}
-                                className="text-[#ff675d] font-bold hover:underline text-right pr-2 text-xs"
+                                className="bg-gray-100 hover:bg-gray-200 text-gray-800 px-3 py-1.5 font-bold uppercase text-[11px] border border-gray-300 cursor-pointer"
                               >
-                                Remove
+                                + Add Variant ({unusedSize})
                               </button>
                             </div>
-                          ))}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const newVar = {
-                                id: `var-${Date.now()}-${editingProduct.variants.length}`,
-                                name: '1 Litre Refill Pouch',
-                                sku: `WIZ-1L-${Math.floor(100 + Math.random() * 900)}`,
-                                regularPrice: editingProduct.regularPrice * 2,
-                                sellingPrice: editingProduct.sellingPrice * 1.8,
-                                stock: 50,
-                                packagingSize: '1 Litre Pouch'
-                              };
-                              setEditingProduct({
-                                ...editingProduct,
-                                variants: [...editingProduct.variants, newVar]
-                              });
-                            }}
-                            className="bg-gray-100 hover:bg-gray-200 text-gray-800 px-3 py-1.5 font-bold uppercase text-[11px] border border-gray-300"
-                          >
-                            + Add Variant
-                          </button>
-                        </div>
-                      </div>
+                          </div>
+                        );
+                      })()}
 
                       <div className="flex items-center space-x-6 pt-3">
                         <label className="flex items-center space-x-2 font-bold cursor-pointer">
@@ -1999,7 +2672,7 @@ export const AdminPage: React.FC = () => {
                         title: 'Pure Skin Science',
                         subtitle: 'Carefully crafted ingredients that nourish deeply and support healthy skin balance.',
                         imageUrl: '/assets/aistudio/WiZ-H-Banner03.jpg',
-                        thumbnailUrl: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=300&auto=format&fit=crop&q=80',
+                        thumbnailUrl: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png',
                         buttonText: 'EXPLORE PRODUCTS',
                         buttonLink: '/shop',
                         nextLabel: 'Skin Essentials',
@@ -2027,7 +2700,7 @@ export const AdminPage: React.FC = () => {
                         title: 'Pure Skin Science',
                         subtitle: 'Carefully crafted ingredients that nourish deeply and support healthy skin balance.',
                         imageUrl: '/assets/aistudio/WiZ-H-Banner03.jpg',
-                        thumbnailUrl: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=300&auto=format&fit=crop&q=80',
+                        thumbnailUrl: '/assets/products/Wiz Cleen Lemon Dish Wash Pouch.png',
                         buttonText: 'EXPLORE PRODUCTS',
                         buttonLink: '/shop',
                         nextLabel: 'Skin Essentials',
@@ -2530,42 +3203,118 @@ export const AdminPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h1 className="text-2xl font-black text-gray-900 tracking-tight">Order Enquiries</h1>
-                  <p className="text-xs text-gray-500 mt-0.5">Manage customer purchase requests and update status</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Manage customer purchase requests, update status, or manually generate a new order</p>
                 </div>
 
-                <button
-                  onClick={handleExportOrdersCSV}
-                  className="bg-black hover:bg-[#7a49a6] text-white py-2 px-4 text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 self-start"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Export CSV</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 self-start">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const defaultProduct = products.find((p) => p.published) || products[0];
+                      const defaultVariantId = defaultProduct?.variants?.[0]?.id || 'default';
+                      setNewOrderCustomerName('');
+                      setNewOrderCustomerPhone('');
+                      setNewOrderCity('');
+                      setNewOrderNotes('');
+                      setNewOrderDiscount('0');
+                      setNewOrderStatus('Confirmed by Admin');
+                      setNewOrderSource('Direct Enquiry');
+                      setNewOrderRows(
+                        defaultProduct
+                          ? [{ productId: defaultProduct.id, variantId: defaultVariantId, quantity: 1 }]
+                          : []
+                      );
+                      setIsNewOrderOpen(true);
+                    }}
+                    className="bg-[#7a49a6] hover:bg-[#5f3786] text-white py-2 px-4 text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Generate a New Order</span>
+                  </button>
+
+                  <button
+                    onClick={handleExportOrdersCSV}
+                    className="bg-black hover:bg-[#7a49a6] text-white py-2 px-4 text-xs font-bold uppercase tracking-wider transition-colors flex items-center space-x-1.5 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Filters */}
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  placeholder="Search by order #, customer, phone, city..."
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  className="flex-1 p-2 text-xs bg-white border border-gray-300"
-                />
+              {/* Search & Filter Bar (Customer Name, Order Number, Date, Status) */}
+              <div className="bg-white border border-gray-300 p-3 space-y-2">
+                <div className="flex flex-col md:flex-row gap-2.5">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search by customer name, order #, or date (e.g. 2026-11-18, 18 Nov)..."
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      aria-label="Search orders by customer name, order number, or date"
+                      className="w-full pl-9 pr-8 py-2 text-xs bg-white border border-gray-300 focus:outline-none focus:border-[#7a49a6]"
+                    />
+                    {orderSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setOrderSearch('')}
+                        className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-700 p-0.5 cursor-pointer"
+                        aria-label="Clear search"
+                        title="Clear search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
 
-                <select
-                  value={orderStatusFilter}
-                  onChange={(e) => setOrderStatusFilter(e.target.value)}
-                  className="p-2 text-xs bg-white border border-gray-300 font-medium"
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="Enquiry Created">Enquiry Created</option>
-                  <option value="WhatsApp Opened">WhatsApp Opened</option>
-                  <option value="Marketplace Redirected">Marketplace Redirected</option>
-                  <option value="Follow-up Required">Follow-up Required</option>
-                  <option value="Confirmed by Admin">Confirmed by Admin</option>
-                  <option value="Completed">Completed</option>
-                  <option value="Cancelled">Cancelled</option>
-                </select>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={orderDateFilter}
+                      onChange={(e) => setOrderDateFilter(e.target.value)}
+                      aria-label="Filter by order date"
+                      title="Filter by exact order date"
+                      className="p-2 text-xs bg-white border border-gray-300 font-medium focus:outline-none focus:border-[#7a49a6]"
+                    />
+
+                    <select
+                      value={orderStatusFilter}
+                      onChange={(e) => setOrderStatusFilter(e.target.value)}
+                      aria-label="Filter by order status"
+                      className="p-2 text-xs bg-white border border-gray-300 font-medium focus:outline-none focus:border-[#7a49a6]"
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="Enquiry Created">Enquiry Created</option>
+                      <option value="WhatsApp Opened">WhatsApp Opened</option>
+                      <option value="Marketplace Redirected">Marketplace Redirected</option>
+                      <option value="Follow-up Required">Follow-up Required</option>
+                      <option value="Confirmed by Admin">Confirmed by Admin</option>
+                      <option value="Completed">Completed</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                </div>
+
+                {(orderSearch.trim() || orderDateFilter || orderStatusFilter !== 'all') && (
+                  <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1">
+                    <span>
+                      Showing <strong className="text-gray-900">{filteredOrders.length}</strong> of{' '}
+                      <strong className="text-gray-900">{orders.length}</strong> order(s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderSearch('');
+                        setOrderDateFilter('');
+                        setOrderStatusFilter('all');
+                      }}
+                      className="text-[#7a49a6] font-bold hover:underline cursor-pointer"
+                    >
+                      Clear all filters
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Orders Table */}
@@ -2631,9 +3380,398 @@ export const AdminPage: React.FC = () => {
                         </td>
                       </tr>
                     ))}
+                    {filteredOrders.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="py-10 px-4 text-center text-gray-500 text-xs">
+                          No orders found matching your current search or date filter.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
+
+              {/* Generate a New Order Modal (Simple & Minimal-Click) */}
+              {isNewOrderOpen && (() => {
+                const orderedProducts = [
+                  ...products.filter((p) => p.published),
+                  ...products.filter((p) => !p.published)
+                ];
+
+                const resolvedItems: CartItem[] = newOrderRows
+                  .map((row) => {
+                    const prod = products.find((p) => p.id === row.productId);
+                    if (!prod) return null;
+                    const variant =
+                      prod.variants?.find((v) => v.id === row.variantId) ||
+                      prod.variants?.[0] || {
+                        id: 'default',
+                        name: prod.packagingSize || 'Standard',
+                        sku: prod.sku,
+                        regularPrice: prod.regularPrice,
+                        sellingPrice: prod.sellingPrice,
+                        stock: prod.stock,
+                        packagingSize: prod.packagingSize || ''
+                      };
+                    const qty = Math.max(1, Number(row.quantity) || 1);
+                    return {
+                      productId: prod.id,
+                      productName: prod.name,
+                      slug: prod.slug,
+                      variantId: variant.id,
+                      variantName: variant.name,
+                      sku: variant.sku,
+                      unitPrice: Number(variant.sellingPrice) || Number(prod.sellingPrice) || 0,
+                      regularPrice: Number(variant.regularPrice) || Number(prod.regularPrice) || 0,
+                      quantity: qty,
+                      image: variant.image || prod.images?.[0] || '',
+                      category: prod.category
+                    } as CartItem;
+                  })
+                  .filter((item): item is CartItem => Boolean(item));
+
+                const draftSubtotal = resolvedItems.reduce(
+                  (sum, item) => sum + item.unitPrice * item.quantity,
+                  0
+                );
+                const draftDiscount = Math.max(0, Number(newOrderDiscount) || 0);
+                const draftTotal = Math.max(0, draftSubtotal - draftDiscount);
+
+                const handleCreateManualOrder = async (e: React.FormEvent) => {
+                  e.preventDefault();
+                  const custName = newOrderCustomerName.trim();
+                  const custPhone = newOrderCustomerPhone.trim();
+                  if (!custName || !custPhone) {
+                    triggerNotice('error', 'Please enter Customer Name and Phone Number.');
+                    return;
+                  }
+                  if (resolvedItems.length === 0) {
+                    triggerNotice('error', 'Please select at least 1 product item.');
+                    return;
+                  }
+
+                  setIsCreatingOrder(true);
+                  try {
+                    const orderNumber = `WIZ-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+                    const newOrder: OrderEnquiry = {
+                      id: `ord-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                      orderNumber,
+                      customerName: custName,
+                      customerPhone: custPhone,
+                      customerEmail: '',
+                      address: '',
+                      city: newOrderCity.trim() || '-',
+                      state: '',
+                      pincode: '',
+                      notes: newOrderNotes.trim() || 'Generated manually via Admin Panel',
+                      items: resolvedItems,
+                      subtotal: draftSubtotal,
+                      discount: draftDiscount,
+                      coinDiscount: 0,
+                      couponCode: '',
+                      freebieText: '',
+                      finalTotal: draftTotal,
+                      status: newOrderStatus,
+                      source: newOrderSource,
+                      createdAt: new Date().toISOString()
+                    };
+
+                    await createOrderEnquiry(newOrder);
+                    setOrders((prev) => [newOrder, ...prev]);
+                    setIsNewOrderOpen(false);
+                    triggerNotice('success', `Order ${orderNumber} generated for ${custName}!`);
+                  } catch (err) {
+                    console.error('Failed to generate manual order:', err);
+                    triggerNotice('error', 'Failed to create order. Please verify fields and try again.');
+                  } finally {
+                    setIsCreatingOrder(false);
+                  }
+                };
+
+                return (
+                  <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="bg-white max-w-2xl w-full p-6 border border-gray-300 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+                      <div className="flex items-center justify-between pb-3 border-b border-gray-200 mb-5">
+                        <div>
+                          <h2 className="text-base font-bold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                            <ShoppingBag className="w-4 h-4 text-[#7a49a6]" />
+                            <span>Generate a New Order</span>
+                          </h2>
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Quickly create a manual customer order in just a few clicks
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsNewOrderOpen(false)}
+                          className="text-gray-400 hover:text-gray-700 p-1 cursor-pointer"
+                          aria-label="Close"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      </div>
+
+                      <form onSubmit={handleCreateManualOrder} className="space-y-4 text-xs">
+                        {/* Minimal Customer Info Row */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block font-bold mb-1">Customer Name *</label>
+                            <input
+                              type="text"
+                              required
+                              autoFocus
+                              placeholder="e.g. Rajesh Sharma"
+                              value={newOrderCustomerName}
+                              onChange={(e) => setNewOrderCustomerName(e.target.value)}
+                              className="w-full p-2 border border-gray-300 focus:outline-none focus:border-[#7a49a6]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-bold mb-1">Phone Number *</label>
+                            <input
+                              type="tel"
+                              required
+                              placeholder="e.g. 9876543210"
+                              value={newOrderCustomerPhone}
+                              onChange={(e) => setNewOrderCustomerPhone(e.target.value)}
+                              className="w-full p-2 border border-gray-300 font-mono focus:outline-none focus:border-[#7a49a6]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-bold mb-1">City (Optional)</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Mumbai"
+                              value={newOrderCity}
+                              onChange={(e) => setNewOrderCity(e.target.value)}
+                              className="w-full p-2 border border-gray-300 focus:outline-none focus:border-[#7a49a6]"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Quick Product Picker Rows */}
+                        <div className="bg-gray-50 border border-gray-200 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <label className="font-bold uppercase tracking-wider text-gray-800">
+                              Order Products *
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const firstProd = orderedProducts[0];
+                                if (!firstProd) return;
+                                setNewOrderRows((prev) => [
+                                  ...prev,
+                                  {
+                                    productId: firstProd.id,
+                                    variantId: firstProd.variants?.[0]?.id || 'default',
+                                    quantity: 1
+                                  }
+                                ]);
+                              }}
+                              className="text-[11px] font-bold text-[#7a49a6] hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Add Another Product</span>
+                            </button>
+                          </div>
+
+                          {newOrderRows.map((row, idx) => {
+                            const selectedProd = products.find((p) => p.id === row.productId);
+                            const variants = selectedProd?.variants || [];
+                            const activeVar =
+                              variants.find((v) => v.id === row.variantId) || variants[0];
+                            const unitPrice = activeVar
+                              ? activeVar.sellingPrice
+                              : selectedProd?.sellingPrice || 0;
+                            const lineTotal = unitPrice * (Math.max(1, Number(row.quantity) || 1));
+
+                            return (
+                              <div
+                                key={`${idx}-${row.productId}`}
+                                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2 border border-gray-200"
+                              >
+                                <div className="sm:col-span-5">
+                                  <select
+                                    value={row.productId}
+                                    onChange={(e) => {
+                                      const nextProdId = e.target.value;
+                                      const nextProd = products.find((p) => p.id === nextProdId);
+                                      const nextVarId = nextProd?.variants?.[0]?.id || 'default';
+                                      setNewOrderRows((prev) =>
+                                        prev.map((r, i) =>
+                                          i === idx
+                                            ? { ...r, productId: nextProdId, variantId: nextVarId }
+                                            : r
+                                        )
+                                      );
+                                    }}
+                                    className="w-full p-1.5 border border-gray-300 bg-white text-xs font-semibold"
+                                  >
+                                    {orderedProducts.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        {p.name}
+                                        {!p.published ? ' (Draft)' : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+
+                                <div className="sm:col-span-3">
+                                  <select
+                                    value={activeVar?.id || 'default'}
+                                    onChange={(e) => {
+                                      const nextVarId = e.target.value;
+                                      setNewOrderRows((prev) =>
+                                        prev.map((r, i) =>
+                                          i === idx ? { ...r, variantId: nextVarId } : r
+                                        )
+                                      );
+                                    }}
+                                    className="w-full p-1.5 border border-gray-300 bg-white text-xs"
+                                  >
+                                    {variants.length > 0 ? (
+                                      variants.map((v) => (
+                                        <option key={v.id} value={v.id}>
+                                          {v.name} (₹{v.sellingPrice})
+                                        </option>
+                                      ))
+                                    ) : (
+                                      <option value="default">
+                                        {selectedProd?.packagingSize || 'Standard'} (₹{unitPrice})
+                                      </option>
+                                    )}
+                                  </select>
+                                </div>
+
+                                <div className="sm:col-span-2 flex items-center gap-1">
+                                  <span className="text-[10px] text-gray-500 font-bold">Qty</span>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={row.quantity}
+                                    onChange={(e) => {
+                                      const qty = Math.max(1, parseInt(e.target.value, 10) || 1);
+                                      setNewOrderRows((prev) =>
+                                        prev.map((r, i) => (i === idx ? { ...r, quantity: qty } : r))
+                                      );
+                                    }}
+                                    className="w-full p-1.5 border border-gray-300 text-center font-bold"
+                                  />
+                                </div>
+
+                                <div className="sm:col-span-2 flex items-center justify-between sm:justify-end gap-2">
+                                  <span className="font-bold text-gray-900">₹{lineTotal}</span>
+                                  {newOrderRows.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setNewOrderRows((prev) => prev.filter((_, i) => i !== idx))
+                                      }
+                                      className="text-[#ff675d] hover:text-red-700 p-1 cursor-pointer"
+                                      title="Remove item"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Status, Discount & Optional Note */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block font-bold mb-1">Order Status</label>
+                            <select
+                              value={newOrderStatus}
+                              onChange={(e) =>
+                                setNewOrderStatus(e.target.value as OrderEnquiry['status'])
+                              }
+                              className="w-full p-2 border border-gray-300 bg-white font-semibold"
+                            >
+                              <option value="Confirmed by Admin">Confirmed by Admin</option>
+                              <option value="Enquiry Created">Enquiry Created</option>
+                              <option value="WhatsApp Opened">WhatsApp Opened</option>
+                              <option value="Follow-up Required">Follow-up Required</option>
+                              <option value="Completed">Completed</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-bold mb-1">Order Source</label>
+                            <select
+                              value={newOrderSource}
+                              onChange={(e) =>
+                                setNewOrderSource(e.target.value as OrderEnquiry['source'])
+                              }
+                              className="w-full p-2 border border-gray-300 bg-white"
+                            >
+                              <option value="Direct Enquiry">Direct Enquiry</option>
+                              <option value="Website WhatsApp">Website WhatsApp</option>
+                              <option value="Amazon Outbound">Amazon Outbound</option>
+                              <option value="Zepto Outbound">Zepto Outbound</option>
+                              <option value="Blinkit Outbound">Blinkit Outbound</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-bold mb-1">Discount (₹, Optional)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={newOrderDiscount}
+                              onChange={(e) => setNewOrderDiscount(e.target.value)}
+                              className="w-full p-2 border border-gray-300"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block font-bold mb-1">Delivery Address / Note (Optional)</label>
+                          <input
+                            type="text"
+                            placeholder="Optional address or internal note..."
+                            value={newOrderNotes}
+                            onChange={(e) => setNewOrderNotes(e.target.value)}
+                            className="w-full p-2 border border-gray-300"
+                          />
+                        </div>
+
+                        {/* Live Order Total Bar */}
+                        <div className="bg-purple-50 border border-purple-200 p-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-gray-600">
+                            <span>Subtotal: <strong className="text-gray-900">₹{draftSubtotal.toFixed(2)}</strong></span>
+                            {draftDiscount > 0 && (
+                              <span className="ml-3 text-[#ff675d]">Discount: -₹{draftDiscount.toFixed(2)}</span>
+                            )}
+                          </div>
+                          <div className="text-sm font-black text-gray-900">
+                            Order Total: <span className="text-[#7a49a6]">₹{draftTotal.toFixed(2)}</span>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-gray-200 flex justify-end space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => setIsNewOrderOpen(false)}
+                            className="px-4 py-2 border border-gray-300 font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={isCreatingOrder}
+                            className="px-6 py-2 bg-[#7a49a6] hover:bg-[#5f3786] text-white font-bold uppercase tracking-wider disabled:opacity-60 flex items-center space-x-2 cursor-pointer transition-colors"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>{isCreatingOrder ? 'Generating...' : 'Generate Order'}</span>
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

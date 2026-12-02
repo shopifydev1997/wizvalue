@@ -68,30 +68,33 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       // GitHub Pages static branch fallback:
-      // Only activates when serving uncompiled root index.html (where Vite has NOT replaced /src/main.tsx).
+      // Only activates when serving uncompiled root index.html (never in Vite dev server or compiled dist/).
       (function() {
         var devScript = document.querySelector('script[src="/src/main.tsx"]');
         if (!devScript) return;
+        if (document.querySelector('script[src*="@vite/client"]')) return;
 
         var redirected = false;
         var redirectToDistStatic = function() {
           if (redirected) return;
           var root = document.getElementById('root');
           if (root && root.childElementCount > 0) return;
-          var path = window.location.pathname;
+          var path = window.location.pathname || '/';
           if (path.indexOf('/dist-static') !== -1) return;
           redirected = true;
           var basePath = path.endsWith('/') ? path : path.replace(/\/[^/]*$/, '/');
           if (!basePath.endsWith('/')) basePath += '/';
-          window.location.replace(basePath + 'dist-static/' + window.location.hash);
+          var hash = window.location.hash || '#/';
+          window.location.replace(basePath + 'dist-static/' + hash);
         };
 
         devScript.addEventListener('error', redirectToDistStatic);
         setTimeout(function() {
-          if (window.location.hostname.endsWith('github.io')) {
+          var host = window.location.hostname;
+          if (host !== 'localhost' && host !== '127.0.0.1' && !host.endsWith('.run.app')) {
             redirectToDistStatic();
           }
-        }, 800);
+        }, 600);
       })();
     </script>
   </body>

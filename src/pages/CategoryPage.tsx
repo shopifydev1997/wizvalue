@@ -19,10 +19,11 @@ import {
   getGeneralSettings,
   normalizePackagingSize,
   doesPackagingSizeMatch,
-  extractProductFragrances
+  extractProductFragrances,
+  mergeCategoryFilters,
+  canonicalSizeKey
 } from '../lib/storeService';
 import { resolveAssetUrl } from '../lib/imageAsset';
-import { DEFAULT_PACKAGING_PRESETS } from '../lib/initialData';
 import { ProductCard } from '../components/ProductCard';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { useSEO } from '../hooks/useSEO';
@@ -126,13 +127,19 @@ export const CategoryPage: React.FC = () => {
     setAvailability('all');
   }, [slug]);
 
+  const currentSlug = (slug || 'household-cleaners').toLowerCase();
+
   // Load initial parameters from URL and keep synced on route/query change
   useEffect(() => {
-    const targetSlug = (slug || 'household-cleaners').toLowerCase();
     const rawSizeParams = searchParams.getAll('size').flatMap((s) => s.split(',').map((x) => x.trim()).filter(Boolean));
     if (rawSizeParams.length > 0) {
+      const allFilters = mergeCategoryFilters(settings?.categoryFilters);
+      const cfgSizes = allFilters[currentSlug]?.packagingSizes || [];
       const normalizedSizes = rawSizeParams
-        .map((s) => normalizePackagingSize(s, targetSlug) || s)
+        .map((s) => {
+          const matchedCfg = cfgSizes.find((cs) => doesPackagingSizeMatch(s, cs, currentSlug));
+          return matchedCfg || normalizePackagingSize(s, currentSlug) || s;
+        })
         .filter((s, idx, arr) => arr.indexOf(s) === idx);
       setSelectedSizes(normalizedSizes);
     } else {
@@ -140,15 +147,13 @@ export const CategoryPage: React.FC = () => {
     }
     const rawFragParams = searchParams.getAll('fragrance').flatMap((f) => f.split(',').map((x) => x.trim()).filter(Boolean));
     setSelectedFragrances(rawFragParams);
-  }, [searchParams, slug]);
+  }, [searchParams, currentSlug, settings]);
 
   useEffect(() => {
     getProducts().then(setProducts);
     getCategories().then(setCategories);
     getGeneralSettings().then(setSettings);
   }, []);
-
-  const currentSlug = (slug || 'household-cleaners').toLowerCase();
 
   const currentCategory = useMemo(() => {
     const found = categories.find((c) => c.slug.toLowerCase() === currentSlug);
@@ -251,78 +256,117 @@ export const CategoryPage: React.FC = () => {
     return Array.from(prices);
   };
 
-  // Available Packaging Sizes dynamically extracted from backend products & normalized against backend presets
+  // Available Packaging Sizes mapped directly from backend categoryFilters + product entries
   const availableSizes = useMemo(() => {
-    const backendPresets = (settings?.packagingPresets || DEFAULT_PACKAGING_PRESETS).map((s) =>
-      normalizePackagingSize(s)
-    );
-    const sizeMap = new Map<string, number>();
+    const allFilters = mergeCategoryFilters(settings?.categoryFilters);
+    const orderedLabels: string[] = [];
+    const seenKeys = new Set<string>();
 
+    const pushSize = (raw: string) => {
+      const cleaned = raw.replace(/\s+/g, ' ').trim();
+      const lower = cleaned.toLowerCase();
+      if (!cleaned || lower === 'standard' || lower === 'standard pack') return;
+      if (currentSlug === '1l-5l-bulk' && !/\b(1|2|5)\s*(l|litre|liter)\b/i.test(lower)) return;
+      const key = canonicalSizeKey(cleaned);
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        orderedLabels.push(cleaned);
+      }
+    };
+
+    if (allFilters[currentSlug]) {
+      allFilters[currentSlug].packagingSizes.forEach(pushSize);
+    } else if (currentSlug === 'personal-care') {
+      ['handwash', 'hand-sanitizer', 'wet-wipes', 'bodywash'].forEach((s) =>
+        allFilters[s]?.packagingSizes.forEach(pushSize)
+      );
+    } else if (currentSlug === 'household-cleaners') {
+      ['floor-cleaner', 'dishwash', 'glass-cleaner', 'toilet-cleaner', 'laundry-detergent'].forEach((s) =>
+        allFilters[s]?.packagingSizes.forEach(pushSize)
+      );
+    } else if (currentSlug === '1l-5l-bulk') {
+      Object.values(allFilters).forEach((cfg) => cfg.packagingSizes.forEach(pushSize));
+    }
+
+    // Include any custom packaging sizes added on products within this category
     baseCategoryProducts.forEach((p) => {
-      const productSizes = new Set<string>();
       if (p.packagingSize) {
-        const norm = normalizePackagingSize(p.packagingSize, p.category);
-        if (norm) productSizes.add(norm);
+        pushSize(normalizePackagingSize(p.packagingSize, p.category) || p.packagingSize);
       }
       if (Array.isArray(p.variants)) {
         p.variants.forEach((v) => {
           const raw = v.packagingSize || v.name;
           if (raw) {
-            const norm = normalizePackagingSize(raw, p.category);
-            if (norm) productSizes.add(norm);
+            pushSize(normalizePackagingSize(raw, p.category) || raw);
           }
         });
       }
+    });
 
-      productSizes.forEach((size) => {
-        const lower = size.toLowerCase();
-        if (!lower || lower === 'standard' || lower === 'standard pack') return;
-        // On 1L & 5L Bulk category page, only list bulk 1L/2L/5L packaging filters
-        if (currentSlug === '1l-5l-bulk' && !/\b(1|2|5)\s*litre\b/i.test(lower)) return;
-        sizeMap.set(size, (sizeMap.get(size) || 0) + 1);
+    return orderedLabels.map((size) => {
+      let count = 0;
+      baseCategoryProducts.forEach((p) => {
+        const candidates: string[] = [];
+        if (p.packagingSize) candidates.push(p.packagingSize);
+        if (Array.isArray(p.variants)) {
+          p.variants.forEach((v) => {
+            if (v.packagingSize) candidates.push(v.packagingSize);
+            if (v.name) candidates.push(v.name);
+          });
+        }
+        if (candidates.some((cand) => doesPackagingSizeMatch(cand, size, p.category))) {
+          count += 1;
+        }
       });
-    });
-
-    const results: { size: string; count: number }[] = [];
-    sizeMap.forEach((count, size) => {
-      results.push({ size, count });
-    });
-
-    // Sort by backend Quick Packaging Presets order first, then count
-    return results.sort((a, b) => {
-      const idxA = backendPresets.indexOf(a.size);
-      const idxB = backendPresets.indexOf(b.size);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return b.count - a.count || a.size.localeCompare(b.size);
+      return { size, count };
     });
   }, [baseCategoryProducts, settings, currentSlug]);
 
-  // Available Fragrances dynamically extracted strictly from backend product scent fields
+  // Available Fragrances mapped directly from backend categoryFilters + product entries
   const availableFragrances = useMemo(() => {
-    // Paper products (tissues/towels) are not filtered by fragrance
-    if (currentSlug === 'paper-products') return [];
+    const allFilters = mergeCategoryFilters(settings?.categoryFilters);
+    const orderedFrags: string[] = [];
+    const seenLower = new Set<string>();
 
-    const fragCounts = new Map<string, { label: string; count: number }>();
+    const pushFrag = (raw: string) => {
+      const cleaned = raw.replace(/\s+/g, ' ').trim();
+      const lower = cleaned.toLowerCase();
+      if (!cleaned || lower === 'none' || lower === 'n/a') return;
+      if (!seenLower.has(lower)) {
+        seenLower.add(lower);
+        orderedFrags.push(cleaned);
+      }
+    };
 
+    if (allFilters[currentSlug]) {
+      allFilters[currentSlug].fragrances.forEach(pushFrag);
+    } else if (currentSlug === 'personal-care') {
+      ['handwash', 'hand-sanitizer', 'wet-wipes', 'bodywash'].forEach((s) =>
+        allFilters[s]?.fragrances.forEach(pushFrag)
+      );
+    } else if (currentSlug === 'household-cleaners') {
+      ['floor-cleaner', 'dishwash', 'glass-cleaner', 'toilet-cleaner', 'laundry-detergent'].forEach((s) =>
+        allFilters[s]?.fragrances.forEach(pushFrag)
+      );
+    }
+
+    // Include fragrances stored on products in this category (if configured on product)
     baseCategoryProducts.forEach((p) => {
-      const frags = extractProductFragrances(p);
-      frags.forEach((frag) => {
-        const key = frag.toLowerCase();
-        const existing = fragCounts.get(key);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          fragCounts.set(key, { label: frag, count: 1 });
-        }
-      });
+      extractProductFragrances(p).forEach(pushFrag);
     });
 
-    return Array.from(fragCounts.values())
-      .map(({ label, count }) => ({ fragrance: label, count }))
-      .sort((a, b) => b.count - a.count || a.fragrance.localeCompare(b.fragrance));
-  }, [baseCategoryProducts, currentSlug]);
+    return orderedFrags.map((fragrance) => {
+      let count = 0;
+      const targetLower = fragrance.toLowerCase();
+      baseCategoryProducts.forEach((p) => {
+        const pFrags = extractProductFragrances(p).map((f) => f.toLowerCase());
+        if (pFrags.includes(targetLower)) {
+          count += 1;
+        }
+      });
+      return { fragrance, count };
+    });
+  }, [baseCategoryProducts, settings, currentSlug]);
 
   // Available Price Tiers dynamically computed from products & variants in the active category
   const { availablePriceBuckets, categoryMinPrice, categoryMaxPrice } = useMemo(() => {

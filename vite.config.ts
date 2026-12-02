@@ -47,10 +47,10 @@ function githubPagesSpaFallbackPlugin(resolvedBase: string): Plugin {
         var distIdx = segments.indexOf('dist-static');
         var appBase = '/';
 
-        if (distIdx !== -1) {
-          appBase = '/' + segments.slice(0, distIdx + 1).join('/') + '/';
-        } else if (configuredBase && configuredBase !== './' && configuredBase !== '/') {
+        if (configuredBase && configuredBase !== './') {
           appBase = configuredBase;
+        } else if (distIdx !== -1) {
+          appBase = '/' + segments.slice(0, distIdx + 1).join('/') + '/';
         } else if (loc.hostname.endsWith('github.io') && segments.length > 0 && segments[0] !== 'assets') {
           var firstSeg = segments[0];
           var knownRoutes = ['shop','category','product','cart','checkout','order-confirmation','bulk-order','offers','advisor','about','contact','faqs','privacy-policy','terms','shipping-policy','returns-policy','search','blog','admin','docs','404','404.html'];
@@ -66,7 +66,7 @@ function githubPagesSpaFallbackPlugin(resolvedBase: string): Plugin {
           document.head.insertBefore(baseEl, document.head.firstChild);
         }
 
-        // Convert direct internal pathname (e.g. /repo/category/handwash) into HashRouter URL without page reload
+        // Convert direct internal pathname (e.g. /category/handwash or stale /dist-static/#/) into clean HashRouter URL
         var routePart = '';
         if (pathname.indexOf(appBase) === 0) {
           routePart = pathname.slice(appBase.length);
@@ -75,7 +75,11 @@ function githubPagesSpaFallbackPlugin(resolvedBase: string): Plugin {
         }
         routePart = routePart.replace(/^\\/+|\\/+$/g, '');
 
-        if (routePart && routePart !== 'index.html' && routePart !== '404.html' && routePart !== 'docs' && !loc.hash) {
+        if (configuredBase && configuredBase !== './' && (routePart === 'dist-static' || routePart.indexOf('dist-static/') === 0)) {
+          var stripped = routePart.replace(/^dist-static\\/?/, '');
+          var targetHash = loc.hash && loc.hash.length > 1 ? loc.hash : ('#/' + stripped);
+          window.history.replaceState(null, '', appBase + targetHash + (loc.search || ''));
+        } else if (routePart && routePart !== 'index.html' && routePart !== '404.html' && routePart !== 'docs' && !loc.hash) {
           var cleanTarget = appBase + '#/' + routePart + (loc.search || '');
           window.history.replaceState(null, '', cleanTarget);
         }
